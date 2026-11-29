@@ -1,5 +1,22 @@
 # What was verified
 
+## Controls, multi-seed workflows and final evaluation (0.2.0 / py311.14, 2026-11-28)
+
+All **82 educational tests** passed on Python 3.11.18, PyTorch 2.14.1 CPU,
+NumPy 2.4.6 and Optuna 5.0.0. All **13 notebooks** ran on a small, explicit
+schema fixture with seeds 88 and 89, one trial per study and one epoch per fit.
+Saved test scores were independently recomputed from the exported predictions
+for all 12 model/seed pairs. Checks covered exact two-stage source sums,
+daily summaries, scatter plots, nested station rosters and matched regional
+test observations. A second workflow created different train/validation/test
+splits from raw station observations for the two seeds and reproduced the
+final evaluation scores from frozen weights.
+
+These runs check software behavior on Linux CPU; they do not establish
+predictive skill or monotonic uncertainty responses on research data.
+Native macOS, Windows and GPUs were not exercised. See the
+[machine-readable test record](validation-controls-and-seeds.json).
+
 ## Standalone installer: 0.1.1 / main release py311.13 (2026-11-15)
 
 A fresh standalone installation passed **43 educational tests** and `pip check`

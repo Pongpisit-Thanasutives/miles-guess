@@ -82,10 +82,11 @@ def _make_sampler(seed, trial_number):
         constant_liar=False, n_startup_trials=10)
 
 
-def make_objective(model_name, prep, train, val, fixed_fit, interval_level):
+def make_objective(model_name, prep, train, val, fixed_fit, interval_level, search_space=None):
     """Return three validation scores from the unchanged training/scoring path."""
     single_objective = _single.make_objective(
-        model_name, prep, train, val, fixed_fit, interval_level)
+        model_name, prep, train, val, fixed_fit, interval_level,
+        **({"search_space": search_space} if search_space is not None else {}))
 
     def objective(trial):
         single_objective(trial)  # Records score_predictions and train scores.
@@ -216,9 +217,10 @@ def load_best(run_dir, *, model_name, feature_option, split_dir, trial_number=No
 
 def run_study(split_dir, run_dir, *, model_name, feature_option="at-bb-aod",
               n_trials=25, epochs=100, patience=10, batch_size=64, seed=88,
-              interval_level=0.90, use_cosine_similarity=True, device="cpu"):
+              interval_level=0.90, use_cosine_similarity=True, device="cpu", search_space=None):
     """Run/resume a single-worker study; n_trials is the desired completed total.
 
+    search_space accepts the same model-specific overrides as tuning.run_study.
     TPE learns from all saved completed trials and uses a deterministic seed
     per trial. An uninterrupted run and a resumed run use the same seeding
     policy; this differs from keeping one long-lived sampler RNG. Failed or
@@ -231,6 +233,7 @@ def run_study(split_dir, run_dir, *, model_name, feature_option="at-bb-aod",
         raise ValueError("Positive trial/training counts and 0 < interval_level < 1 are required")
     if model_name not in MODELS:
         raise ValueError(f"model_name must be one of {MODELS}")
+    space = _single._resolve_search_space(model_name, search_space)
     root = Path(run_dir).resolve()
     tr, vl = load_split(split_dir, "train"), load_split(split_dir, "val")
     validate_disjoint_stations(tr, vl)
@@ -249,6 +252,7 @@ def run_study(split_dir, run_dir, *, model_name, feature_option="at-bb-aod",
         objective_names=list(OBJECTIVE_NAMES), directions=list(DIRECTIONS),
         sampler=dict(SAMPLER_SETTINGS), versions=_single._versions(),
         optuna_version=version("optuna"), code_sha256=_code_hashes())
+    manifest["search_space"] = space
     root.mkdir(parents=True, exist_ok=True)
     manifest_path = root / "manifest.json"
     scaler_path = root / "preprocessor.json"
@@ -284,7 +288,8 @@ def run_study(split_dir, run_dir, *, model_name, feature_option="at-bb-aod",
                                     directions=list(DIRECTIONS), sampler=_make_sampler(seed, 0))
         study.set_user_attr("manifest_sha256", _single._digest(manifest_path))
         study.set_user_attr("objective_names", list(OBJECTIVE_NAMES))
-    objective = make_objective(model_name, prep, train, val, fixed_fit, interval_level)
+    objective = make_objective(model_name, prep, train, val, fixed_fit, interval_level,
+                               **({"search_space": space} if search_space is not None else {}))
     trials = study.get_trials(deepcopy=False)
     completed = sum(t.state == optuna.trial.TrialState.COMPLETE for t in trials)
     if completed > n_trials:

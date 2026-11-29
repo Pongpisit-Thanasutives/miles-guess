@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .seeds import parse_seeds
 from .nn_data import SOURCES, RAW_FEATURES, load_split, save_station_splits, validate_disjoint_stations
 
 
@@ -56,7 +57,10 @@ def main(argv=None):
     split.add_argument("directory", type=Path)
     split.add_argument("--test-size", type=float, default=.2)
     split.add_argument("--val-size", type=float, default=.2, help="Fraction of the remaining stations.")
-    split.add_argument("--seed", type=int, default=51)
+    seeds = split.add_mutually_exclusive_group()
+    seeds.add_argument("--seed", type=int, default=51, help="Single split at directory (default: 51).")
+    seeds.add_argument("--seeds", type=parse_seeds, metavar="S1,S2,...",
+                       help="Create independent saved splits under directory/seed_<N>/.")
     split.add_argument("--test-region", action="append", help="Hold out this entire region; repeat as needed.")
     split.add_argument("--train-imputer", metavar="MODULE:FUNCTION",
                        help="Your importable function: train dataframe -> dataframe with pm25_filled.")
@@ -69,6 +73,24 @@ def main(argv=None):
                 parser.error("--train-imputer must be MODULE:FUNCTION")
             imputer = getattr(importlib.import_module(module), name)
         raw = pd.read_csv(args.csv, dtype={"stcode": str, "region5": str})
+        if args.seeds is not None:
+            targets = {seed: args.directory / f"seed_{seed}" for seed in args.seeds}
+            if any(any((d / name).exists() for name in
+                       ("train.csv", "val.csv", "test.csv", "split_seed.json")) for d in targets.values()):
+                raise FileExistsError("A requested seed already has a split. Choose a new directory.")
+            reports = {}
+            for seed, dest in targets.items():
+                save_station_splits(raw, dest, test_size=args.test_size, val_size=args.val_size,
+                                    seed=seed, test_regions=args.test_region, train_imputer=imputer)
+                report = audit_splits(dest)
+                reports[seed] = report
+                provenance = dict(seed=seed, test_size=args.test_size, val_size=args.val_size,
+                                  test_regions=args.test_region, train_imputer=args.train_imputer,
+                                  splits=report)
+                (dest / "split_seed.json").write_text(json.dumps(provenance, indent=2) + "\n",
+                                                      encoding="utf-8")
+            print(json.dumps(reports, indent=2))
+            return
         save_station_splits(raw, args.directory, test_size=args.test_size, val_size=args.val_size,
                             seed=args.seed, test_regions=args.test_region, train_imputer=imputer)
     print(json.dumps(audit_splits(args.directory), indent=2))

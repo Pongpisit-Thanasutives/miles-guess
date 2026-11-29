@@ -21,7 +21,7 @@ Run **one** command for your platform. The pinned versions include PyTorch 2.14.
 | Windows x86-64 | `python -m pip install -r requirements/optuna-cpu/windows-py311.txt -e ".[optuna,notebooks]"` |
 | Linux x86-64, compatible glibc | `python -m pip install -r requirements/optuna-cpu/linux-py311.txt -e ".[optuna,notebooks]"` |
 
-Run `python -m pip check`, then `python -m jupyter lab` from this directory. Open the notebooks under `notebooks/hpt/` and `notebooks/usage/`. Select this environment's kernel; in a notebook, `import sys; print(sys.executable)` shows which interpreter you are using. No ECHO, Weights & Biases or remote account is used.
+Run `python -m pip check`, then `python -m jupyter lab` from this directory. Open the notebooks under `notebooks/hpt/`, `notebooks/final_eval/` and `notebooks/control_exp/`. Select this environment's kernel; in a notebook, `import sys; print(sys.executable)` shows which interpreter you are using. No ECHO, Weights & Biases or remote account is used.
 
 For an existing compatible CPU PyTorch environment, run `python -m pip install -e ".[optuna]"` here for the educational library and Optuna, or use `.[optuna,notebooks]` to include Jupyter tools. Plain `python -m pip install -e .` installs the educational runtime without Optuna or notebook extras. These commands install only the `pm25_edl` implementation; they do not install `mlguess`. The pinned profiles above include the full CPU notebook stack.
 
@@ -40,9 +40,9 @@ installation can be updated directly with this directory's installer.
 Copy your old `data/` and `runs/` into this directory, or keep them where they
 are and set `PM25_DATA_DIR` and `PM25_RUN_DIR` to their absolute paths.
 Models use the same `pm25_edl` imports; existing study provenance checks still
-apply. This installer-only change preserves the scientific code and study
-fingerprints from py311.12; earlier fixed-weight studies still need a new
-run directory. The notebooks locate this directory whether launched here,
+apply. This release changes the tuning search policy. Keep prior studies and use a
+new run directory for new experiments; earlier results can be opened with
+the code and environment that created them. The notebooks locate this directory whether launched here,
 from the main project or from a notebook folder.
 
 ## Stage 1 — prepare or reuse saved data
@@ -76,9 +76,9 @@ Inputs used by a model must be finite; duplicate station-day keys are errors. Tr
 
 ## Stages 2 and 3 — tune, then evaluate
 
-1. **Choose the model and feature option in advance.** Start with [CNN1D tuning](notebooks/hpt/cnn1d_hpt.ipynb). The first settings cell defaults to `at-bb-aod`, matching your reference. Use the same settings in its [usage notebook](notebooks/usage/cnn1d_usage.ipynb). [FILES.md](FILES.md) links all six pairs. You may also set `PM25_FEATURE_OPTION`, `PM25_DATA_DIR`, and `PM25_RUN_DIR` (default `runs/` relative to this directory) before starting Jupyter.
-2. **Run the tuning notebook.** It uses `train.csv` and `val.csv` only. It saves an Optuna SQLite study, a CSV with all five training and validation scores for each completed trial, the selected settings and scaler under `runs/<ModelName>/<feature-option>/` relative to this directory. The supplied notebook actually used a **single saved spatial holdout**, not five folds. This edition preserves that design. The default is 25 random trials, up to 100 epochs, patience 10, seed 88. The search also samples `evidential_weight` logarithmically from 0.0001 to 0.1. Only two-stage models with `USE_COSINE_SIMILARITY=True` sample `lambda_sim` from 0.02 to 0.05 in steps of 0.01; set the flag False to disable that penalty. It is always off for single-stage models. For a dry run reduce `PM25_N_TRIALS` and `PM25_MAX_EPOCHS`; use a separate run directory from your research study.
-3. **Run the matching usage notebook in a fresh kernel.** It loads the saved choice (no Optuna search), fits with training data and validation early stopping, saves weights/preprocessing, reloads the frozen model, and then opens `test.csv`. Set `REFIT=False` to reload an existing fit. Training predictions and scores against `pm25_filled` are saved as `train_predictions.csv` and `train_scores.csv` in the run's `evaluation/` directory, alongside the observed-only test predictions, metrics and three diagnostic figures. Training scores are calculated at the restored model in evaluation mode. Test scores and plots are for reporting: do not use them to choose the architecture, feature set or tuning budget.
+1. **Choose the model and feature option in advance.** Start with [CNN1D tuning](notebooks/hpt/cnn1d_hpt.ipynb). The first settings cell defaults to `at-bb-aod`, matching your reference. Use the same settings in its [final evaluation notebook](notebooks/final_eval/cnn1d_usage.ipynb). [FILES.md](FILES.md) links all six pairs. You may also set `PM25_FEATURE_OPTION`, `PM25_DATA_DIR`, and `PM25_RUN_DIR` (default `runs/` relative to this directory) before starting Jupyter.
+2. **Run the tuning notebook.** It uses `train.csv` and `val.csv` only. It saves an Optuna SQLite study, a CSV with all five training and validation scores for each completed trial, the selected settings and scaler under the seed's study directory (for seed 88, `runs/<ModelName>/<feature-option>/`) relative to this directory. The supplied notebook actually used a **single saved spatial holdout**, not five folds. This edition preserves that design. The default is 25 random trials, up to 100 epochs, patience 10, seed 88. The search also samples `evidential_weight` logarithmically from 0.0001 to 0.1. Only two-stage models with `USE_COSINE_SIMILARITY=True` sample `lambda_sim` from 0.02 to 0.05 in steps of 0.01; set the flag False to disable that penalty. It is always off for single-stage models. For a dry run reduce `PM25_N_TRIALS` and `PM25_MAX_EPOCHS`; use a separate run directory from your research study.
+3. **Run the matching final evaluation notebook in a fresh kernel.** It loads the saved choice (no Optuna search), fits with training data and validation early stopping, saves weights/preprocessing, reloads the frozen model, and then opens `test.csv`. Set `REFIT=False` to reload an existing fit. Training predictions and scores against `pm25_filled` are saved as `train_predictions.csv` and `train_scores.csv` in the run's `evaluation/` directory, alongside the observed-only test predictions, metrics and four diagnostic figures (PIT, discard, daily averages and prediction versus observation). Training scores are calculated at the restored model in evaluation mode. Test scores and plots are for reporting: do not use them to choose the architecture, feature set or tuning budget.
 
 **Continue a saved study:** keep the same data, code and run directory, increase `N_TRIALS` (or `PM25_N_TRIALS`) from 25 to 50, and rerun the HPT notebook. The existing `study.sqlite3` is reused; only the missing 25 completed trials are added. `trials.csv` is a score export, not a substitute for the database. Older studies from before this changed search space require a new run directory and remain intact.
 
@@ -89,6 +89,39 @@ Inputs used by a model must be finite; duplicate station-day keys are errors. Tr
 | `at-bb-aod` | `at-bb` + AOD | Same |
 
 Keep the same station split when comparing architectures or feature sets. For instance, compare all six on `at-bb` or all six on `at-bb-aod`; use the three single-stage `baseline` runs as true total-only references. A fair comparison among feature options may also require restricting all to identical dates/stations with available predictors.
+
+## Run the same experiment across seeds
+
+Choose the same seed list in the HPT and final evaluation notebooks (for example, `PM25_SEEDS=88,89,90` in the environment). There are two distinct designs:
+
+* **Fixed stations:** point `PM25_DATA_DIR` at one existing split and use `PM25_SPLIT_MODE=fixed`. This repeats tuning and fitting on the *same* stations; seed variation describes optimization variability.
+* **Repeated station splits:** from raw observations, create one disjoint train/validation/test split per seed. Set `PM25_DATA_DIR` to the parent and `PM25_SPLIT_MODE=seeded`. Scores now vary with station assignment as well as tuning and fitting. Do not treat the resulting seed scores as independent test observations.
+
+```shell
+pm25-split create raw_station_days.csv data/repeated --seeds 88,89,90 --train-imputer fill_missing_val:fill_missing_values
+```
+
+Use your own imputer where training observations are missing. Supply the same feature option, split location, run root and seed list at each stage. Tuning fits a scaler on that seed's training split only. Each seed has its own study and fitted model; final evaluation reports per-seed scores and their variation. The seed-88 study keeps the original path; other seeds use `runs/seed_<N>/<ModelName>/<feature-option>/`.
+
+## Customize the search from a notebook
+
+Inspect the defaults for the model you selected, then override only the settings you want:
+
+```python
+from pm25_edl.tuning import default_search_space, run_study
+
+print(default_search_space("TwoStageMLP"))
+space = {"hh1": [16, 32, 64], "hh2": 32, "threshold": 0.0}
+study = run_study("data/splits", "runs_custom/TwoStageMLP/at-bb",
+                  model_name="TwoStageMLP", feature_option="at-bb",
+                  search_space=space, seed=88)
+```
+
+Lists specify candidates, scalar widths pin that parameter, and `threshold` always stays fixed. Use `search_space` with either the single-objective tuner or `pm25_edl.multi_obs_tuning.run_study`; place them in separate directories. For the latter, inspect the validation Pareto front and use its own `load_best` to choose a member before evaluating on test data.
+
+## Run the uncertainty controls
+
+Open [uncertainty_controls.ipynb](notebooks/control_exp/uncertainty_controls.ipynb). Set the model, seeds, target noise levels (standard deviations in µg/m³), training station **removal** fractions, and held-out region. Each condition trains a fresh model with fixed architecture and training settings. The plots compare variance in squared physical units; they are empirical checks, not assumptions that the curves must be monotone. For regional holdout, use settings chosen without the excluded region and keep the test data out of selection. See [METHODS.md](METHODS.md) for the sampling, imputation and uncertainty interpretation.
 
 ## Verify the installation
 

@@ -1,0 +1,133 @@
+{
+  "date": "2026-11-28",
+  "environment": {
+    "python": "3.11.18",
+    "runtime": "Linux x86-64 CPU",
+    "versions": {
+      "torch": "2.14.1+cpu",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "scikit-learn": "1.9.1",
+      "optuna": "5.0.0",
+      "matplotlib": "3.11.2",
+      "pandas": "2.3.3"
+    },
+    "installation": "standalone educational editable with optuna, notebooks and test extras, supplied Linux Python 3.11 CPU profile",
+    "pip_check": "No broken requirements found."
+  },
+  "tests": {
+    "educational_passed": 82,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 19.45
+  },
+  "notebooks": {
+    "passed": 13,
+    "code_cells": 79,
+    "inline_pngs": 63,
+    "saved_test_plots": 48,
+    "saved_control_plots": 3,
+    "split_mode": "fixed pre-split station-schema fixture; seeded split generation tested separately in unit tests",
+    "seeds": [
+      88,
+      89
+    ],
+    "budget": "one trial and one epoch per HPT fit, one epoch per final/control fit",
+    "control_summary_rows": 18,
+    "per_notebook": [
+      {
+        "notebook": "hpt/cnn1d_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt/db_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt/mlp_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt/two_stage_cnn1d_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt/two_stage_db_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt/two_stage_mlp_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "final_eval/cnn1d_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 8
+      },
+      {
+        "notebook": "final_eval/db_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 8
+      },
+      {
+        "notebook": "final_eval/mlp_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 8
+      },
+      {
+        "notebook": "final_eval/two_stage_cnn1d_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 8
+      },
+      {
+        "notebook": "final_eval/two_stage_db_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 8
+      },
+      {
+        "notebook": "final_eval/two_stage_mlp_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 8
+      },
+      {
+        "notebook": "control_exp/uncertainty_controls.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 3
+      }
+    ]
+  },
+  "verified": [
+    "All six HPT and six final evaluation notebooks executed completely for both seeds.",
+    "Twelve model/seed pairs saved separate checkpoints, 21 test rows and metrics on the 13 with observations. All scores agree with independent recomputation from exported predictions.",
+    "Across-seed metric means/sample SDs agree with recalculation; corrected source contributions sum exactly on a round-trip CSV read for every two-stage model and both seeds.",
+    "All 48 final evaluation and three control PNGs decoded with nonblank content. Each final evaluation wrote a full-period daily table.",
+    "Noise, nested-size and regional controls ran for both seeds. Per-condition predicted variances and summaries agree. A and B kept validation/test station identities, B rosters nested, C test restricted to the held-out region and removed its stations from training/validation.",
+    "Control notebook independently reran against the frozen module; predictions and summaries reproduced on the fixture.",
+    "A separate raw 18-station fixture was split independently for seeds 88 and 89: held-out stations differed. Each TwoStageMLP study ran with a customized search, and final evaluation reproduced its scores after reloading the frozen checkpoint."
+  ],
+  "limits": [
+    "Small explicitly synthetic schema fixture only; predictive skill and monotonic uncertainty responses in research data are not established.",
+    "Notebook smoke used fixed user-style pre-splits and fresh in-process IPython kernels. Native macOS, Windows, GPUs and external Jupyter transport were not exercised."
+  ],
+  "releases": {
+    "educational": "0.2.0",
+    "combined": "2025.1.0+py311.14"
+  },
+  "main_tests": {
+    "passed": 435,
+    "skipped": 6,
+    "seconds": 43.55,
+    "skipped_reasons": [
+      "Keras unavailable (1)",
+      "bridgescaler unavailable (1)",
+      "socket unavailable for CPU Gloo (1)",
+      "GPU unavailable (3)"
+    ]
+  }
+}

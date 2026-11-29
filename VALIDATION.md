@@ -1,7 +1,17 @@
 # Validation report
 
-Date: **2026-11-15**. Local revision: **2025.1.0+py311.13**.
+Date: **2026-11-28**. Local revision: **2025.1.0+py311.14**.
 Upstream base: `69775bef5d65b50e53692d860092e0295b4e7d23`.
+
+## Educational controls and multi-seed evaluation (py311.14)
+
+**435 main-package tests** passed; six checks were skipped because of unavailable
+optional dependencies (2), socket access (1) or GPUs (3). All **82 educational
+tests** and all **13 educational notebooks** passed on Python 3.11 / Linux CPU.
+The notebooks exercised tuning and evaluation on two seeds with a small schema
+fixture. This verifies the workflow, not the behavior of uncertainty estimates
+on research data. See the [educational validation report](educational/VALIDATION.md)
+and [test record](educational/validation-controls-and-seeds.json).
 
 ## Standalone educational installer (py311.13)
 

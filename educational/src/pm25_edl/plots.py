@@ -77,6 +77,107 @@ def plot_station(predictions, *, station=None, start=None, end=None):
     return fig
 
 
+def daily_station_summary(predictions):
+    """Date means over available stations and RMS station-level component SDs.
+
+    One equally weighted forecast per station/day. The observed and paired
+    prediction means use the identical subset of stations with observations.
+    RMS SD = sqrt(mean(station variance)); it describes marginal uncertainty
+    for a typical station, not uncertainty of the daily spatial mean (which
+    would require cross-station covariances).
+    """
+    columns = ["date", "stcode", "pred", "pm25", "aleatoric_std", "epistemic_std"]
+    frame = predictions.loc[:, columns].copy()
+    frame["date"] = pd.to_datetime(frame["date"], errors="raise").dt.normalize()
+    if (frame.empty or frame[["date", "stcode"]].isna().any().any()
+            or frame.duplicated(["date", "stcode"]).any()):
+        raise ValueError("Expected one forecast per station and date, with nonmissing identifiers.")
+    for column in ("pred", "aleatoric_std", "epistemic_std"):
+        v = frame[column].to_numpy(dtype=float)
+        if not np.isfinite(v).all() or (column.endswith("_std") and (v < 0).any()):
+            raise ValueError(f"Invalid forecast values in {column}.")
+    observed = np.isfinite(frame["pm25"].to_numpy(dtype=float))
+    frame["pm25"] = frame["pm25"].where(observed)
+    frame["paired_pred"] = frame["pred"].where(observed)
+    for part in ("aleatoric", "epistemic"):
+        frame[part + "_var"] = frame[part + "_std"] ** 2
+    daily = frame.groupby("date").agg(
+        pred=("pred", "mean"), observed=("pm25", "mean"), paired_pred=("paired_pred", "mean"),
+        mean_aleatoric_var=("aleatoric_var", "mean"), mean_epistemic_var=("epistemic_var", "mean"),
+        n_stations=("stcode", "size"), n_observed=("pm25", "count"),
+    )
+    for part in ("aleatoric", "epistemic"):
+        daily[part + "_rms_sd"] = np.sqrt(daily["mean_" + part + "_var"])
+    # Do not connect estimates across unrepresented calendar days.
+    daily = daily.asfreq("D")
+    for count in ("n_stations", "n_observed"):
+        daily[count] = daily[count].fillna(0).astype(int)
+    return daily
+
+
+def plot_daily(predictions):
+    """Plot the full held-out period: daily means with station-level RMS SD bands."""
+    daily = daily_station_summary(predictions)
+    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(11, 7),
+                             height_ratios=(2.5, 2.5, 1), layout="constrained")
+    axes[1].sharey(axes[0])
+    mean = daily["pred"].to_numpy()
+    partial = (daily["n_observed"] != daily["n_stations"]).any()
+    for ax, part, color in zip(axes, ("aleatoric", "epistemic"), ("#00826D", "#946420")):
+        sd = daily[part + "_rms_sd"].to_numpy()
+        ax.fill_between(daily.index, mean - sd, mean + sd, alpha=.22, color=color,
+                        label=f"±1 RMS station {part} SD")
+        ax.plot(daily.index, mean, color=color, lw=1.5, label="Prediction (all stations)")
+        if partial:
+            ax.plot(daily.index, daily["paired_pred"], color="#555555", ls="--", lw=1,
+                    label="Prediction (observed stations)")
+        ax.scatter(daily.index, daily["observed"], color="#202830", s=10, zorder=3,
+                   label="Observed (reporting stations)")
+        ax.set_ylabel("Daily PM2.5 (µg m⁻³)")
+        ax.legend(loc="upper left", frameon=False, ncol=2, fontsize="small")
+    axes[-1].step(daily.index, daily["n_stations"], where="mid", color="#357594", label="Predicted")
+    axes[-1].step(daily.index, daily["n_observed"], where="mid", color="#555555", ls="--",
+                  label="Observed")
+    axes[-1].set_ylabel("Stations")
+    axes[-1].set_ylim(bottom=0)
+    axes[-1].legend(frameon=False, ncol=2, loc="upper right", fontsize="small")
+    axes[0].set_title("Daily station averages across the test period")
+    axes[-1].set_xlabel("Date")
+    return fig
+
+
+def plot_observed_predicted(predictions):
+    """Observed (x) versus predicted (y) station-days and their least-squares fit."""
+    frame = predictions[["pm25", "pred"]].to_numpy(dtype=float)
+    paired = frame[np.isfinite(frame).all(axis=1)]
+    if not len(paired):
+        raise ValueError("No finite observed/predicted pairs for the scatter plot.")
+    x, y = paired.T
+    lo, hi = float(paired.min()), float(paired.max())
+    pad = (hi - lo) * .04 if hi > lo else max(abs(lo) * .04, 1.)
+    bounds = (lo - pad, hi + pad)
+    fig, ax = plt.subplots(figsize=(5.8, 5.3), layout="constrained")
+    ax.scatter(x, y, color="#357594", alpha=.45, s=12, linewidths=0,
+               rasterized=True, label=f"Observed station-days (n={len(x):,})")
+    ax.plot(bounds, bounds, ls="--", color="#555555", lw=1.2, label="1:1")
+    if len(x) >= 2 and np.ptp(x) > 0:
+        centered = x - x.mean()
+        slope = np.dot(centered, y - y.mean()) / np.dot(centered, centered)
+        intercept = y.mean() - slope * x.mean()
+        span = np.array([x.min(), x.max()])
+        ax.plot(span, slope * span + intercept, color="#B35027", lw=1.5,
+                label="Least-squares fit")
+        equation = f"Predicted = {slope:.3g} × observed {intercept:+.3g}"
+    else:
+        equation = "Fit undefined: fewer than two distinct observations"
+    ax.text(.03, .97, equation, va="top", ha="left", transform=ax.transAxes,
+            bbox=dict(boxstyle="round,pad=.25", facecolor="white", edgecolor="none", alpha=.9))
+    ax.set(xlim=bounds, ylim=bounds, aspect="equal", xlabel="Observed PM2.5 (µg m⁻³)",
+           ylabel="Predicted PM2.5 (µg m⁻³)", title="Test predictions versus observations")
+    ax.legend(loc="lower right", frameon=False, fontsize="small")
+    return fig
+
+
 def _self_check():
     # A real observation can be absent even when the station has a prediction.
     frame = pd.DataFrame(dict(stcode=["A"] * 4, date=pd.to_datetime(

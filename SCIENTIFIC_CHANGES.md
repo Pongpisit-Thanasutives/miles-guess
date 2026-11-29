@@ -1,7 +1,14 @@
 # Scientific preservation and verified corrections
 
 Base: ai2es/miles-guess commit `69775bef5d65b50e53692d860092e0295b4e7d23`.
-Local revision: `2025.1.0+py311.13`; this is not an upstream release.
+Local revision: `2025.1.0+py311.14`; this is not an upstream release.
+
+The py311.14 update extends the educational experiment design: model-specific
+tuning, repeatable station splits and fits across seeds, and three uncertainty
+controls. Final evaluation now shows daily network averages and a
+prediction/observation scatter. The evidential parameterization, variance
+formulas, loss definitions and original research datasets are unchanged.
+Use a new tuning directory: the changed search policy is fingerprinted.
 
 The py311.13 update adds an optional standalone installer inside `educational/`.
 It installs the same `pm25_edl` source files as the main distribution, with
