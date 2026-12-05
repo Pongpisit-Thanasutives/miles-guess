@@ -30,7 +30,9 @@ def run(work, in_process=False):
     env = os.environ.copy()
     env.update(PM25_DATA_DIR=str(splits), PM25_RUN_DIR=str(work / "runs"),
                PM25_FEATURE_OPTION="at-bb-aod", PM25_N_TRIALS="1", PM25_SEEDS="88,89",
-               PM25_SPLIT_MODE="fixed", PM25_HOLDOUT_REGION="region1",
+               PM25_SPLIT_MODE="fixed", PM25_HOLDOUT_REGIONS="region0,region1",
+               PM25_MULTI_RUN_DIR=str(work/"runs_multi"), PM25_CONTROL_DIR=str(work/"controls"),
+               PM25_MODEL="MLP", PM25_SAMPLER="tpe", PM25_STARTUP_TRIALS="1",
                PM25_MAX_EPOCHS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
     # Register this Python only for this check, without modifying the user's kernels.
     kernel_name = "pm25-edl-qa"
@@ -45,8 +47,13 @@ def run(work, in_process=False):
     try:
         summary = []
         # Exercise both initialization seeds on exactly the same fixture splits.
-        for phase, count, minimum_images in (("hpt", 6, 2), ("final_eval", 6, 8),
-                                             ("control_exp", 1, 3)):
+        for phase, count, minimum_images in (("hpt",6,2), ("hpt_multi",6,2), ("final_eval",6,4),
+                                             ("final_eval_multi",6,4), ("control_exp",2,3)):
+            env["PM25_N_TRIALS"] = "2" if phase=="hpt_multi" else "1"
+            if phase=="hpt_multi":
+                env["PM25_PARETO_SELECTION"] = "balanced"
+            else:
+                env.pop("PM25_PARETO_SELECTION",None)
             books = sorted((root / "notebooks" / phase).glob("*.ipynb"))
             if len(books) != count:
                 raise RuntimeError(f"Expected {count} {phase} notebooks, found {len(books)}")
@@ -70,7 +77,7 @@ def run(work, in_process=False):
                 code = [c for c in nb.cells if c.cell_type == "code"]
                 assert all(c.execution_count is not None for c in code)
                 images = sum("image/png" in out.get("data", {}) for c in code for out in c.outputs)
-                if images < minimum_images:
+                if images < minimum_images or (phase.startswith("final_eval") and images != 4):
                     raise AssertionError(f"Missing inline plotting outputs in {path.name}: {images}")
                 summary.append(dict(notebook=f"{phase}/{path.name}", code_cells=len(code), inline_pngs=images))
                 nbformat.write(nb, output / path.name)

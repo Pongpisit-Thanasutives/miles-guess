@@ -271,3 +271,282 @@ def plot_control(summary, experiment):
         ax.grid(alpha=.25)
     axes[0].legend()
     return fig
+
+
+def load_control_settings(splits, runs, *, model_name, feature_option, mode="single", selection=None):
+    """Read and validate the hyperparameters from every seed's own tuning study."""
+    from . import tuning, multi_obs_tuning
+
+    if mode not in ("single", "multi") or (mode == "single" and selection is not None):
+        raise ValueError("Choose single or multi; Pareto selection applies only to multi.")
+    if set(splits) != set(runs):
+        raise ValueError("Supply one matching split and study directory per seed.")
+    settings = {}
+    for seed in parse_seeds(runs):
+        context = dict(model_name=model_name, feature_option=feature_option, split_dir=splits[seed])
+        best = (
+            tuning.load_best(runs[seed], **context)
+            if mode == "single"
+            else multi_obs_tuning.load_selection(runs[seed], selection=selection, **context)
+        )
+        if best["fit_kwargs"]["seed"] != seed:
+            raise ValueError(f"Study {runs[seed]} was not tuned with seed {seed}.")
+        settings[seed] = best
+    return settings
+
+
+def run_control(
+    experiment,
+    split_dir,
+    output_dir,
+    *,
+    settings_by_seed,
+    model_name="MLP",
+    feature_option="at-bb-aod",
+    seeds=(88,),
+    noise_levels=(0.0, 2.0, 5.0),
+    reduction_fractions=(0.0, 0.25, 0.5, 0.75),
+    heldout_regions=None,
+    progress=True,
+    train_observations=None,
+    train_imputer=None,
+):
+    """Run exactly one intervention using fixed validation-selected settings for each seed.
+
+    For A/B the supplied grid is exact: include zero explicitly to fit a clean
+    reference. C shares one full-training reference across all regions per seed.
+    A fresh output directory prevents accidental overwrites between experiments.
+    """
+    from tqdm.auto import tqdm
+
+    seeds = parse_seeds(seeds)
+    if set(settings_by_seed) != set(seeds):
+        raise ValueError("Supply a saved tuning selection for every requested seed.")
+    if (train_observations is None) != (train_imputer is None):
+        raise ValueError("Supply raw train_observations and train_imputer together.")
+    if experiment in ("A", "B"):
+        values = noise_levels if experiment == "A" else reduction_fractions
+        grid = sorted({float(x) for x in values})
+        _levels(
+            grid,
+            "noise_levels" if experiment == "A" else "reduction_fractions",
+            None if experiment == "A" else 1,
+        )
+    elif experiment == "C":
+        if heldout_regions is None or isinstance(heldout_regions, (str, set, frozenset)):
+            raise ValueError("Provide an ordered list of heldout_regions.")
+        grid = list(heldout_regions)
+        if any(x is None for x in grid):
+            raise ValueError("Region labels cannot be missing.")
+        grid = [str(x) for x in grid]
+        if len(set(grid)) != len(grid) or any(not x.strip() for x in grid):
+            raise ValueError("Specify distinct nonempty region names.")
+    else:
+        raise ValueError("Choose experiment A, B or C.")
+    if not grid:
+        raise ValueError("Specify at least one level or region.")
+    for seed, best in settings_by_seed.items():
+        if (best["model_name"], best["feature_option"], best["fit_kwargs"]["seed"]) != (
+            model_name,
+            feature_option,
+            seed,
+        ):
+            raise ValueError(
+                f"Saved settings disagree with the requested model, feature option or seed {seed}."
+            )
+    if len({(b["interval_level"], b.get("pit_bins", 10)) for b in settings_by_seed.values()}) != 1:
+        raise ValueError("Comparing seed scores requires matching interval levels and PIT bins.")
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        raise FileExistsError(f"Choose a new or empty controls output directory: {out}")
+    config = dict(
+        experiment=experiment,
+        seeds=list(seeds),
+        settings_by_seed=settings_by_seed,
+        imputation="supplied pm25_filled" if train_imputer is None else "refit on retained training rows",
+    )
+    config[{"A": "noise_levels", "B": "reduction_fractions", "C": "heldout_regions"}[experiment]] = grid
+    (out / "settings.json").write_text(json.dumps(config, indent=2, allow_nan=False), encoding="utf-8")
+    records = []
+    total = len(seeds) * (len(grid) + (experiment == "C"))
+    with tqdm(total=total, unit="condition", desc="Controls", disable=not progress) as bar:
+        for seed in seeds:
+            source = Path(split_dir[seed] if isinstance(split_dir, Mapping) else split_dir)
+            train, val, test = (load_split(source, role) for role in ("train", "val", "test"))
+            validate_disjoint_stations(train, val, test)
+            b = settings_by_seed[seed]
+            folder = out / f"seed_{seed}"
+            folder.mkdir()
+            hashes = {}
+            for role in ("train", "val", "test"):
+                with (source / f"{role}.csv").open("rb") as stream:
+                    hashes[role] = file_digest(stream, "sha256").hexdigest()
+            if "split_sha256" in b and any(
+                b["split_sha256"][k + ".csv"] != hashes[k] for k in ("train", "val")
+            ):
+                raise ValueError(f"Split has changed since tuning for seed {seed}.")
+            (folder / "split_sha256.json").write_text(json.dumps(hashes, indent=2), encoding="utf-8")
+            obs = train_observations[seed] if isinstance(train_observations, Mapping) else train_observations
+            if obs is not None:
+                obs = _validate_frame(obs)
+
+            def impute(frame):
+                return _impute_training(frame, obs, train_imputer, seed)
+
+            def fit(tag, tr, vl=val, te=test):
+                pred, epoch = _fit(
+                    folder / tag,
+                    tr,
+                    vl,
+                    te,
+                    model_name,
+                    feature_option,
+                    b["model_kwargs"],
+                    {k: v for k, v in b["fit_kwargs"].items() if k != "seed"},
+                    seed,
+                )
+                return pred, dict(
+                    best_epoch=epoch,
+                    n_train_rows=len(tr),
+                    n_train_stations=tr.stcode.nunique(),
+                    directory=str((folder / tag).relative_to(out)),
+                )
+
+            def record(label, pred, info, **levels):
+                records.append(
+                    dict(
+                        experiment=experiment,
+                        condition=label,
+                        seed=seed,
+                        best_trial=b["best_trial"],
+                        **levels,
+                        **info,
+                        n_test_rows=len(pred),
+                        n_test_stations=pred.stcode.nunique(),
+                        mean_aleatoric_variance=pred.aleatoric_variance.mean(),
+                        mean_epistemic_variance=pred.epistemic_variance.mean(),
+                        **score_predictions(
+                            pred, interval_level=b["interval_level"], pit_bins=b.get("pit_bins", 10)
+                        ),
+                    )
+                )
+
+            if experiment == "A":
+                clean = impute(train)
+                for j, sigma in enumerate(grid):
+                    bar.set_description_str(f"A: seed {seed}, noise SD {sigma:g}")
+                    tr = noisy_targets(clean, sigma, seed) if sigma else clean
+                    record("noise", *fit(f"noise_{j}", tr), noise_std=sigma)
+                    bar.update()
+            elif experiment == "B":
+                retained = nested_training_stations(train, grid, seed)
+                for j, fraction in enumerate(grid):
+                    bar.set_description_str(f"B: seed {seed}, reduction {fraction:g}")
+                    ids = retained[fraction]
+                    result = fit(f"reduction_{j}", impute(train.loc[train.stcode.isin(ids)]))
+                    record(
+                        "reduction",
+                        *result,
+                        requested_reduction=fraction,
+                        retained_fraction=len(ids) / train.stcode.nunique(),
+                    )
+                    bar.update()
+            else:
+                regions = {region: _region_data(train, val, test, region) for region in grid}
+                bar.set_description_str(f"C: seed {seed}, full-training reference")
+                clean = impute(train)
+                base, details = fit("baseline", clean)
+                bar.update()
+                for j, (region, (tr, vl, te)) in enumerate(regions.items()):
+                    bar.set_description_str(f"C: seed {seed}, hold out {region}")
+                    reference = base.loc[base.region5 == region]
+                    ref = folder / f"region_{j}" / "reference"
+                    ref.mkdir(parents=True)
+                    reference.to_csv(ref / "predictions.csv", index=False)
+                    _save_stations(ref, clean, val, te)
+                    tn, vn = (
+                        train.stcode.nunique() - tr.stcode.nunique(),
+                        val.stcode.nunique() - vl.stcode.nunique(),
+                    )
+                    info = dict(
+                        region=region,
+                        n_removed_train_stations=tn,
+                        n_removed_val_stations=vn,
+                        train_contrast=bool(tn),
+                        any_contrast=bool(tn or vn),
+                    )
+                    record(
+                        "full training", reference, dict(details, directory=str(ref.relative_to(out))), **info
+                    )
+                    record("region excluded", *fit(f"region_{j}/holdout", impute(tr), vl, te), **info)
+                    bar.update()
+            pd.DataFrame(records).to_csv(out / "summary.csv", index=False)
+    frame = pd.DataFrame(records)
+    summarize_controls(frame).to_csv(out / "summary_across_seeds.csv", index=False)
+    return frame
+
+
+def summarize_controls(frame):
+    """Equal seed weights within a given level/region; include sample SD and counts."""
+    tables = []
+    for exp, rows in frame.groupby("experiment", sort=False):
+        keys = {"A": ["noise_std"], "B": ["requested_reduction"], "C": ["region", "condition"]}[exp]
+        if rows.duplicated([*keys, "seed"]).any():
+            raise ValueError("Expected one result per condition and seed.")
+        cols = [
+            "mean_aleatoric_variance",
+            "mean_epistemic_variance",
+            "r2",
+            "rmse",
+            "mae",
+            "nll",
+            "mean_winkler",
+            "pitd",
+            "n_train_stations",
+            "n_obs",
+        ] + (["retained_fraction"] if exp == "B" else [])
+        group = rows.groupby(keys, sort=False)
+        stats = group[cols].agg(["mean", "std", "count"])
+        stats.columns = ["_".join(c) for c in stats.columns]
+        stats["n_seeds"] = group.size()
+        tables.append(stats.reset_index().assign(experiment=exp))
+    return pd.concat(tables, ignore_index=True)
+
+
+def plot_control_average(summary, experiment):
+    """Plot the mean and one sample SD across seeds for each component and condition."""
+    import matplotlib.pyplot as plt
+
+    table = summarize_controls(summary.loc[summary.experiment == experiment])
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), constrained_layout=True)
+    for ax, k in zip(axes, ("aleatoric", "epistemic")):
+        metric = f"mean_{k}_variance"
+        groups = (
+            table.groupby("condition", sort=False) if experiment == "C" else [("Across-seed mean", table)]
+        )
+        for label, rows in groups:
+            x = {"A": "noise_std", "B": "retained_fraction_mean", "C": "region"}[experiment]
+            points = rows.sort_values(x)
+            err = points[metric + "_std"]
+            ax.errorbar(
+                points[x],
+                points[metric + "_mean"],
+                yerr=None if err.isna().all() else err,
+                marker="o",
+                capsize=3,
+                linestyle="none" if experiment == "C" else "-",
+                label=label,
+            )
+        ax.set(
+            xlabel={
+                "A": "Training noise SD (µg/m³)",
+                "B": "Mean fraction of stations retained",
+                "C": "Held-out region",
+            }[experiment],
+            ylabel="Mean pointwise variance (µg/m³)²",
+            title=k.capitalize(),
+        )
+        ax.grid(alpha=0.25)
+    axes[0].legend()
+    return fig

@@ -1,5 +1,13 @@
 # What was verified
 
+## Multi-objective workflows and matched seed plots (0.3.0 / py311.15, 2026-12-04)
+
+**105 educational tests passed.** All **26 educational notebooks** executed with two seeds in Python 3.11.18 on Linux CPU (PyTorch 2.14.1+cpu, NumPy 2.4.6, Optuna 5.0.0, Matplotlib 3.11.2). The 156 executed code cells produced 78 inline figures. The 435 passing main-package tests and six skips are recorded in the integrated validation report.
+
+The notebook smoke run used explicit synthetic station-data fixtures only, one epoch per fit, one trial per seed for single-objective tuning and two for multi-objective tuning. It tested the saved balanced choice across stages. Independent recomputation from the 24 seed/model/workflow exports checked the predictive mean, three source sums where applicable, component and total mixture variances, and the mean predictive CDF on observed station-days. The 12 groups each had 21 unique test station-days and 13 observations; they produced 48 final diagnostic images. Both controls notebooks ran A, B and two regional holdouts with matched original test rows. Unit tests additionally check partial station overlap, alternative objective sets and Pareto rules, constant-target masking, seed-specific parameters, and a five-seed/three-level control grid. Both single- and multi-objective frozen fits created with 0.2.0 were reloaded successfully.
+
+These fixture checks verify the workflow and arithmetic, not predictive skill on study data or native execution on macOS, Windows or a GPU. See [the machine-readable record](validation-pareto-workflows.json) and the platform-specific installation commands in [README.md](README.md).
+
 ## Controls, multi-seed workflows and final evaluation (0.2.0 / py311.14, 2026-11-28)
 
 All **82 educational tests** passed on Python 3.11.18, PyTorch 2.14.1 CPU,

@@ -1,7 +1,11 @@
 # Validation report
 
-Date: **2026-11-28**. Local revision: **2025.1.0+py311.14**.
+Date: **2026-12-04**. Local revision: **2025.1.0+py311.15**.
 Upstream base: `69775bef5d65b50e53692d860092e0295b4e7d23`.
+
+## Educational Pareto workflows and matched multi-seed results (py311.15)
+
+All 105 educational tests passed. All 26 educational notebooks executed on a schema fixture with two seeds, including single- and multi-objective tuning, evaluation for every model and both controls notebooks. All 435 available main-package tests passed; six skipped (two optional dependencies, one socket-dependent check and three CUDA-only checks). The tests ran on Linux CPU / Python 3.11.18. See [the educational validation report](educational/VALIDATION.md) and its [execution record](educational/validation-pareto-workflows.json) for independent statistical checks, versions and limits.
 
 ## Educational controls and multi-seed evaluation (py311.14)
 

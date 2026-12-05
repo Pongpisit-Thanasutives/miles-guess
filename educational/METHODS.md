@@ -52,6 +52,16 @@ Within each trial, Adam fits on training stations and early stopping uses observ
 
 Refit scaling on the training rows available to each condition. Any upstream target imputation or predictor construction must also respect the removal: filtering a previously filled CSV cannot undo information borrowed from stations that were removed. Fixed externally supplied labels allow a sensitivity analysis conditional on that imputation. When the original training observations and imputer are available, recompute the fills on the retained training rows for a stricter exclusion experiment. Do not use the held-out region or test scores to choose hyperparameters for C. Seed-to-seed variability is distinct from the within-model evidential epistemic variance.
 
+## Validation selection and plots across seeds
+
+The four available objectives use finite observed validation targets. R² is maximized; predictive Student-t NLL, the central interval's mean Winkler score and PIT deviation (PITD) are minimized. With `B` equal-width bins and empirical probabilities `p_b`, raw PITD is `sqrt(sum((p_b - 1/B)²) / B)`. Zero is a perfectly flat empirical histogram; positive deviations also occur by chance on finite samples. Record the bin count (default 10), observation count and interval coverage. PITD measures marginal calibration, not point accuracy or sharpness. A validation split with constant targets cannot be used when R² is an active objective. Early stopping uses validation NLL regardless of the tuning objectives.
+
+Pareto selection uses only validation scores. The balanced rule measures Euclidean distance from the best observed value of each active objective, scaling each difference by that objective’s range on the front. A constant objective contributes zero distance; ties go to the lowest trial number. A criterion based on just one metric requires that metric to have been enabled.
+
+For a station-day available in `K` seed runs, let `γₖ`, `Aₖ` and `Eₖ` be its predictive mean and within-fit aleatoric and epistemic variances. Give the available fits equal weight. The plotted mean is `mean(γₖ)`. Its mixture aleatoric variance is `mean(Aₖ)`; the epistemic term shown is `mean(Eₖ) + var(γₖ)`, using population variance (divisor `K`). Their sum is the mixture predictive variance. The export separates within-fit epistemic variance from between-seed disagreement, which can reflect different training stations as well as initialization. Mixture PIT at an observed value `y` is `mean(Fₖ(y))` using each fit’s Student-t CDF. A mixture generally has no single NIG parameter vector. Pool only matching station-days before calculating daily summaries; the number of covering seeds is exported. Per-seed scores remain scores of the individual fits.
+
+Controls A and B report an equal-weight mean of the per-seed result at each level. Error bars are one sample SD across seeds, not confidence intervals. C removes each named region separately during refitting and compares the two models on identical regional test rows. If that region was used in the original hyperparameter selection, describe the contrast as removal at fixed settings, not fully unseen-region validation.
+
 ## Reading the evaluation
 
 | Output | Interpretation |

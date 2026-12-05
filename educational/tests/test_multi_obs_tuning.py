@@ -28,7 +28,7 @@ def _record(trial, values, fixed_fit):
     r2, nll, winkler = values
     # The searched width exponent and resolved model width must remain distinct.
     exponent = trial.suggest_int("h1", 4, 7)
-    metrics = dict(r2=r2, rmse=1., mae=.5, nll=nll, mean_winkler=winkler, n_obs=13)
+    metrics = dict(r2=r2, rmse=1., mae=.5, nll=nll, mean_winkler=winkler, pitd=.1, n_obs=13)
     for key, value in metrics.items():
         trial.set_user_attr(key, value)
         trial.set_user_attr("train_" + key, 21 if key == "n_obs" else value)

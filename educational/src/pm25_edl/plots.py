@@ -8,9 +8,16 @@ from .metrics import discard_curve, predictive_pit
 
 def plot_pit(predictions, *, bins=10):
     """PIT histogram of finite observations under the *total* Student-t forecast."""
+    return plot_pit_values(predictive_pit(predictions), bins=bins)
+
+
+def plot_pit_values(pit, *, bins=10):
+    """Plot one finite predictive CDF value for each observed station-day."""
+    pit = np.asarray(pit,dtype=float)
+    if pit.ndim != 1 or not len(pit) or not np.all((0 <= pit) & (pit <= 1)):
+        raise ValueError("Provide finite PIT values in [0, 1].")
     if not isinstance(bins, int) or bins < 2:
         raise ValueError("bins must be an integer >= 2")
-    pit = predictive_pit(predictions)
     fig, ax = plt.subplots(figsize=(5.4, 3.5), layout="constrained")
     ax.hist(pit, bins=np.linspace(0, 1, bins + 1), density=True, color="#447799",
             edgecolor="white", label=f"Observed days (n={len(pit):,})")

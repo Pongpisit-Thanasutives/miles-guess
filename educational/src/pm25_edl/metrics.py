@@ -53,10 +53,21 @@ def predictive_pit(frame):
     return t.cdf(y, df=df, loc=loc, scale=scale)
 
 
-def score_predictions(frame, *, interval_level=0.90):
-    """R² (undefined: NaN), RMSE, MAE, predictive NLL, and mean Winkler score.
+def pit_deviation(pit, bins=10):
+    """RMS deviation of equal-width PIT-bin probabilities from 1/B (lower is better)."""
+    if isinstance(bins, bool) or not isinstance(bins, (int, np.integer)) or bins < 2:
+        raise ValueError("pit_bins must be an integer >= 2.")
+    u = np.asarray(pit, dtype=float)
+    if u.ndim != 1 or not len(u) or not np.all((0 <= u) & (u <= 1)):
+        raise ValueError("Supply a nonempty vector of finite PIT values in [0, 1].")
+    counts, _ = np.histogram(u, bins=bins, range=(0., 1.))
+    return float(np.sqrt(np.mean((counts / len(u) - 1/bins)**2)))
 
-    The latter is an interval score: width plus 2/(1-level) times the distance
+
+def score_predictions(frame, *, interval_level=0.90, pit_bins=10):
+    """R² (undefined: NaN), RMSE, MAE, predictive NLL, mean Winkler score and raw PIT deviation.
+
+    Winkler is an interval score: width plus 2/(1-level) times the distance
     outside the interval. Lower is better for every reported loss/score except R².
     NLL is a log *density* in the reported physical units; it can be negative.
     """
@@ -71,10 +82,11 @@ def score_predictions(frame, *, interval_level=0.90):
     return dict(n_obs=len(y), r2=float(1 - sse / sst) if sst > 0 else float('nan'),
                 rmse=float(np.sqrt(sse / len(y))), mae=float(np.mean(abs(residual))),
                 nll=float(-t.logpdf(y, df=df, loc=loc, scale=scale).mean()),
-                mean_winkler=float(winkler.mean()))
+                mean_winkler=float(winkler.mean()),
+                pitd=pit_deviation(t.cdf(y, df=df, loc=loc, scale=scale), bins=pit_bins))
 
 
-def score_training_predictions(frame, *, interval_level=0.90):
+def score_training_predictions(frame, *, interval_level=0.90, pit_bins=10):
     """Score finite pm25_filled targets, which may include training imputations.
 
     Uses the same physical-unit scores as score_predictions without changing
@@ -86,7 +98,7 @@ def score_training_predictions(frame, *, interval_level=0.90):
     if not np.isfinite(frame['pm25_filled'].to_numpy(dtype=float)).any():
         raise ValueError("No finite training PM2.5 targets to score.")
     training = frame.drop(columns=['pm25'], errors='ignore').rename(columns={'pm25_filled': 'pm25'})
-    return score_predictions(training, interval_level=interval_level)
+    return score_predictions(training, interval_level=interval_level, pit_bins=pit_bins)
 
 
 def discard_curve(frame, *, fractions=None, uncertainty='total_std'):

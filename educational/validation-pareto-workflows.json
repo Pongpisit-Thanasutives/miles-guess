@@ -1,0 +1,208 @@
+{
+  "educational_version": "0.3.0",
+  "integrated_version": "2025.1.0+py311.15",
+  "verification_date": "2026-12-04",
+  "environment": {
+    "platform": "Linux",
+    "processor_mode": "CPU",
+    "python": "3.11.18",
+    "torch": "2.14.1+cpu",
+    "numpy": "2.4.6",
+    "optuna": "5.0.0",
+    "scipy": "1.17.1",
+    "matplotlib": "3.11.2"
+  },
+  "pytest": {
+    "educational": {
+      "passed": 105,
+      "skipped": 0
+    },
+    "main": {
+      "passed": 435,
+      "skipped": 6
+    },
+    "main_skip_reasons": [
+      "2 optional dependencies",
+      "1 host socket restriction",
+      "3 CUDA-only"
+    ]
+  },
+  "notebooks": {
+    "executed": 26,
+    "code_cells": 156,
+    "inline_pngs": 78,
+    "details": [
+      {
+        "notebook": "hpt/cnn1d_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt/db_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt/mlp_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt/two_stage_cnn1d_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt/two_stage_db_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt/two_stage_mlp_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt_multi/cnn1d_multi_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt_multi/db_multi_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt_multi/mlp_multi_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt_multi/two_stage_cnn1d_multi_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt_multi/two_stage_db_multi_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "hpt_multi/two_stage_mlp_multi_hpt.ipynb",
+        "code_cells": 5,
+        "inline_pngs": 2
+      },
+      {
+        "notebook": "final_eval/cnn1d_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "final_eval/db_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "final_eval/mlp_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "final_eval/two_stage_cnn1d_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "final_eval/two_stage_db_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "final_eval/two_stage_mlp_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "final_eval_multi/cnn1d_multi_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "final_eval_multi/db_multi_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "final_eval_multi/mlp_multi_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "final_eval_multi/two_stage_cnn1d_multi_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "final_eval_multi/two_stage_db_multi_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "final_eval_multi/two_stage_mlp_multi_usage.ipynb",
+        "code_cells": 7,
+        "inline_pngs": 4
+      },
+      {
+        "notebook": "control_exp/uncertainty_controls_multi.ipynb",
+        "code_cells": 6,
+        "inline_pngs": 3
+      },
+      {
+        "notebook": "control_exp/uncertainty_controls_single.ipynb",
+        "code_cells": 6,
+        "inline_pngs": 3
+      }
+    ],
+    "fixture": "Explicit QA station/day CSVs, not study observations",
+    "seeds": [
+      88,
+      89
+    ],
+    "split_mode": "fixed",
+    "epochs_per_fit": 1,
+    "single_objective_trials_per_seed": 1,
+    "multi_objective_trials_per_seed": 2,
+    "tpe_startup_trials": 1,
+    "validation_selection": "balanced"
+  },
+  "independent_recomputation": {
+    "model_workflow_groups": 12,
+    "distinct_seed_model_workflow_evaluations": 24,
+    "station_days_per_group": 21,
+    "observed_station_days_per_group": 13,
+    "final_diagnostic_pngs": 48,
+    "control_pngs": 6,
+    "controls_per_seed_condition_rows": {
+      "single/A": 6,
+      "single/B": 8,
+      "single/C": 8,
+      "multi/A": 6,
+      "multi/B": 8,
+      "multi/C": 8
+    },
+    "checked": [
+      "predictive means and source sums",
+      "within-/between-seed variance and total variance",
+      "arithmetic mean of Student-t CDFs at observed station-days",
+      "regional matching and train/validation exclusion"
+    ]
+  },
+  "compatibility": {
+    "legacy_frozen_fits_reloaded": [
+      "0.2.0 single-objective",
+      "0.2.0 multi-objective"
+    ],
+    "native_macos_windows_or_gpu_tested": false,
+    "tested_on_research_observations": false
+  }
+}

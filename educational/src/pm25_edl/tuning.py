@@ -13,7 +13,7 @@ from .nn_models import build_model
 from .nn_training import fit_model, predict_frame, seed_everything
 
 MODELS = ("MLP", "CNN1D", "DB", "TwoStageMLP", "TwoStageCNN1D", "TwoStageDB")
-SCORES = ("r2", "rmse", "mae", "nll", "mean_winkler")
+SCORES = ("r2", "rmse", "mae", "nll", "mean_winkler", "pitd")
 
 
 def _digest(path):
@@ -31,6 +31,19 @@ def _split_hashes(split_dir):
 def _code_hashes():
     modules = ("nn_models.py", "nn_data.py", "nn_training.py", "metrics.py", "tuning.py")
     return {f: _digest(Path(__file__).with_name(f)) for f in modules}
+
+
+# Read known release 0.2.0 selections without relaxing checks on training
+# code, model, scaler or data. Extending a study always requires the exact manifest.
+_V020 = {
+    "metrics.py": "7c4e2919d77e34b611667aff79ed22ec9f49c8539753b9b215912b6a1b034ea6",
+    "tuning.py": "08c30e8a88ff808e7b538ab27957e4c6cedba8a3db1814ea798c7b99fec3d364",
+    "multi_obs_tuning.py": "9f80569aa6630cf053d57de6b4c357fa06d068845f5e1392a34f88abd5773e36",
+}
+
+
+def _can_read_export(saved, current):
+    return saved == current or saved == {f: _V020.get(f, h) for f, h in current.items()}
 
 
 def _versions():
@@ -182,7 +195,21 @@ def suggest_parameters(trial, model_name, *, h1=None, h2=None, hout=None,
     return model, _sample(trial, "lr", space["lr"])
 
 
-def make_objective(model_name, prep, train, val, fixed_fit, interval_level, search_space=None):
+def _print_search_space(model_name, space, use_cosine_similarity):
+    effective = dict(space)
+    for chain in _chains(model_name):
+        feasible = _width_options(space, chain)
+        cap = math.inf
+        for name in chain:
+            effective[name] = [width for width in feasible[name] if width <= cap]
+            cap = max(effective[name])
+    if "lambda_sim" in effective and not use_cosine_similarity:
+        effective["lambda_sim"] = 0.
+    print(f"Final search space for {model_name} (backbone widths are non-increasing):")
+    print(json.dumps(effective, indent=2, sort_keys=True), flush=True)
+
+
+def make_objective(model_name, prep, train, val, fixed_fit, interval_level, search_space=None, pit_bins=10):
     """Close over data transformed once, with train-only scaling shared by all trials."""
     space = _resolve_search_space(model_name, search_space)
     architecture = {k: v for k, v in space.items() if k not in ("evidential_weight", "lambda_sim")}
@@ -202,10 +229,10 @@ def make_objective(model_name, prep, train, val, fixed_fit, interval_level, sear
         # fit_model restores the best validation epoch; no third fit or test scoring.
         predicted = predict_frame(model, val, batch_size=fit_kwargs["batch_size"],
                                   device=fit_kwargs["device"])
-        scores = score_predictions(predicted, interval_level=interval_level)
+        scores = score_predictions(predicted, interval_level=interval_level, pit_bins=pit_bins)
         train_predicted = predict_frame(model, train, batch_size=fit_kwargs["batch_size"],
                                         device=fit_kwargs["device"])
-        train_scores = score_training_predictions(train_predicted, interval_level=interval_level)
+        train_scores = score_training_predictions(train_predicted, interval_level=interval_level, pit_bins=pit_bins)
         if not all(math.isfinite(scores[k]) for k in ("rmse", "mae", "nll", "mean_winkler")):
             raise FloatingPointError("Non-finite validation score; inspect data and model.")
         if not all(math.isfinite(train_scores[k]) for k in ("rmse", "mae", "nll", "mean_winkler")):
@@ -230,7 +257,7 @@ def load_best(run_dir, *, model_name, feature_option, split_dir):
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if best["manifest_sha256"] != _digest(manifest_path):
         raise ValueError("Study manifest does not match the exported best settings.")
-    if manifest["code_sha256"] != _code_hashes() or manifest["versions"] != _versions():
+    if not _can_read_export(manifest["code_sha256"], _code_hashes()) or manifest["versions"] != _versions():
         raise ValueError("Training code or core package versions changed since tuning. "
                          "Restore the original setup or tune in a new run directory.")
     if (best["model_name"], best["feature_option"]) != (model_name, feature_option):
@@ -262,6 +289,7 @@ def run_study(split_dir, run_dir, *, model_name, feature_option="at-bb-aod",
     if model_name not in MODELS:
         raise ValueError(f"model_name must be one of {MODELS}")
     space = _resolve_search_space(model_name, search_space)
+    _print_search_space(model_name, space, use_cosine_similarity)
     root = Path(run_dir).resolve()
     tr, vl = load_split(split_dir, "train"), load_split(split_dir, "val")
     validate_disjoint_stations(tr, vl)
