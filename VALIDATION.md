@@ -1,7 +1,11 @@
 # Validation report
 
-Date: **2026-12-04**. Local revision: **2025.1.0+py311.15**.
+Date: **2026-12-13**. Local revision: **2025.1.0+py311.16**.
 Upstream base: `69775bef5d65b50e53692d860092e0295b4e7d23`.
+
+## Educational Gaussian ensembles (py311.16)
+
+The educational package passed 125 distinct tests. All 29 educational notebooks executed on a temporary fixture, including five-member ensemble tuning, evaluation and controls. This release changes the educational workflow. The main model code is unchanged; earlier main-package test counts below are historical. See [educational validation](educational/VALIDATION.md) for details and limits.
 
 ## Educational Pareto workflows and matched multi-seed results (py311.15)
 

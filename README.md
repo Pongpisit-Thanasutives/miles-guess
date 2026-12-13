@@ -29,8 +29,8 @@ Native Windows/macOS execution has not been tested for this delivery.
 
 ### Educational PM2.5 models — included in this package
 
-Release `2025.1.0+py311.15` includes the full educational edition under
-[educational/](educational/README.md): six EDL architectures, 26 notebooks,
+Release `2025.1.0+py311.16` includes the full educational edition under
+[educational/](educational/README.md): six backbones with EDL or Gaussian ensemble heads, 29 notebooks,
 the split → tuning → evaluation pipeline and tests. One main-package install
 provides both the existing `mlguess` API and the educational `pm25_edl` API.
 
@@ -60,8 +60,8 @@ Then select one install command:
 | Linux x86-64, compatible glibc | `python -m pip install -r requirements/optuna-cpu/linux-py311.txt -e ".[educational]"` |
 
 The extra includes PyTorch, Optuna and the Jupyter plotting tools; ECHO and W&B
-are not requested. Open `educational/notebooks/hpt/` and then its matching
-`educational/notebooks/final_eval/` notebook in Jupyter. Educational data/runs remain
+are not requested. For [deep ensembles](educational/notebooks/ensemble/), start with [HPT](educational/notebooks/ensemble/hpt.ipynb) and then [final evaluation](educational/notebooks/ensemble/final_eval.ipynb). For EDL, open `educational/notebooks/edl/hpt/` and then its matching
+`educational/notebooks/edl/final_eval/` notebook in Jupyter. Educational data/runs remain
 within `educational/` by default, or at your `PM25_DATA_DIR` / `PM25_RUN_DIR`.
 
 **Educational-only installation:** the same `educational/` directory also has
@@ -70,7 +70,7 @@ enter `educational/` and run `python -m pip install -e ".[optuna,notebooks]"`.
 This installs `pm25-edl-edu`, providing only `pm25_edl` and `pm25-split`.
 Use `.[optuna]` if you do not need notebook tools. The
 [educational guide](educational/README.md) includes fresh Python 3.11 CPU
-setup commands and local pinned profiles. Both installers use the same educational source. See [the single- and multi-objective control notebooks](educational/notebooks/control_exp/) for uncertainty checks under target noise, smaller station samples and regional holdout.
+setup commands and local pinned profiles. Both installers use the same educational source. See [the single- and multi-objective control notebooks](educational/notebooks/edl/control_exp/) for uncertainty checks under target noise, smaller station samples and regional holdout.
 
 **Upgrading an environment with the separate educational package:** first run
 `python -m pip uninstall pm25-edl-edu`, then install this main project as above.
@@ -78,13 +78,13 @@ Choose one distribution per environment: both provide `pm25_edl` and
 `pm25-split`. To switch from the main installation to educational-only,
 uninstall `miles-guess` before running the educational installer.
 Keep your previous data and run directories; the educational guide explains
-how to point the notebooks at them. Because the search space changed, start
-a new run directory for tuning with py311.15. Compatible studies created
+how to point the notebooks at them. Because training code fingerprints changed, start
+a new run directory for tuning with py311.16. Compatible studies created
 with this version resume when you increase `n_trials`.
 
 ### CPU notebooks with Optuna (optional)
 
-Install this local release (`2025.1.0+py311.15`) to use Optuna 5.0.0 for your own
+Install this local release (`2025.1.0+py311.16`) to use Optuna 5.0.0 for your own
 hyperparameter studies. The extra is named `optuna`; plain `pip install -e .`
 and `.[torch]` do not request it. The earlier `tuning` extra is still available
 for applications that use ECHO and Weights & Biases.

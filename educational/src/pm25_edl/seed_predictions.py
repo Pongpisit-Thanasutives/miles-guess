@@ -36,7 +36,12 @@ def aggregate_seed_predictions(by_seed, *, min_seeds=1):
         part["pm25"] = part.pm25.where(obs)
         part["pit"] = np.nan
         if obs.any():
-            part.loc[obs, "pit"] = predictive_pit(frame)
+            # A run may itself be a mixture of Gaussian members.
+            if "member_0_mean" in frame:
+                from .ensemble_metrics import predictive_pit as mixture_pit
+                part.loc[obs, "pit"] = mixture_pit(frame)
+            else:
+                part.loc[obs, "pit"] = predictive_pit(frame)
         parts.append(part)
     rows = pd.concat(parts, ignore_index=True)
     grouped = rows.groupby(keys, sort=True)

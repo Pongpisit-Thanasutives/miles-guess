@@ -1,6 +1,6 @@
-# PM2.5 evidential regression: educational edition
+# PM2.5 regression: EDL and deep ensembles
 
-Train six PyTorch models on **your daily PM2.5 station data**, tune on unseen validation stations, and evaluate a frozen model on unseen test stations. This `educational/` directory adapts the supplied deterministic backbones and evidential output pattern. Install it independently as `pm25-edl-edu` to use the `pm25_edl` API, or install it with the main MILES-GUESS package. Both routes use the same source files. No station observations or fitted research models were supplied. The notebooks read your CSVs. Their last cells use tiny fixtures solely to verify the implementation.
+Train six PyTorch models on **your daily PM2.5 station data**, tune on unseen validation stations, and evaluate a frozen model or ensemble on unseen test stations. This `educational/` directory adapts the supplied deterministic backbones and evidential output pattern. Install it independently as `pm25-edl-edu` to use the `pm25_edl` API, or install it with the main MILES-GUESS package. Both routes use the same source files. No station observations or fitted research models were supplied. The notebooks read your CSVs. Small schema fixtures are used only for software checks.
 
 **Start here:** [file-by-file guide](FILES.md) · [model, scores and scientific interpretation](METHODS.md) · [test evidence and limits](VALIDATION.md).
 
@@ -21,7 +21,7 @@ Run **one** command for your platform. The pinned versions include PyTorch 2.14.
 | Windows x86-64 | `python -m pip install -r requirements/optuna-cpu/windows-py311.txt -e ".[optuna,notebooks]"` |
 | Linux x86-64, compatible glibc | `python -m pip install -r requirements/optuna-cpu/linux-py311.txt -e ".[optuna,notebooks]"` |
 
-Run `python -m pip check`, then `python -m jupyter lab` from this directory. Open the notebooks under `notebooks/hpt/`, `hpt_multi/`, `final_eval/`, `final_eval_multi/` and `control_exp/` (all under `notebooks/`). Select this environment's kernel; in a notebook, `import sys; print(sys.executable)` shows which interpreter you are using. No ECHO, Weights & Biases or remote account is used.
+Run `python -m pip check`, then `python -m jupyter lab` from this directory. Open [notebooks/edl/](notebooks/edl/) for evidential regression or [notebooks/ensemble/](notebooks/ensemble/) for a Gaussian deep ensemble. Select this environment's kernel; in a notebook, `import sys; print(sys.executable)` shows which interpreter you are using. No ECHO, Weights & Biases or remote account is used.
 
 For an existing compatible CPU PyTorch environment, run `python -m pip install -e ".[optuna]"` here for the educational library and Optuna, or use `.[optuna,notebooks]` to include Jupyter tools. Plain `python -m pip install -e .` installs the educational runtime without Optuna or notebook extras. These commands install only the `pm25_edl` implementation; they do not install `mlguess`. The pinned profiles above include the full CPU notebook stack.
 
@@ -40,9 +40,10 @@ installation can be updated directly with this directory's installer.
 Copy your old `data/` and `runs/` into this directory, or keep them where they
 are and set `PM25_DATA_DIR` and `PM25_RUN_DIR` to their absolute paths.
 Models use the same `pm25_edl` imports; existing study provenance checks still
-apply. This release changes the tuning search policy. Keep prior studies and use a
-new run directory for new experiments; earlier results can be opened with
-the code and environment that created them. Compatible 0.2.0 exports can also be loaded for evaluation when split files, scaler and core dependency versions still match; start a new study to use the new objectives. The notebooks locate this directory whether launched here,
+apply. Keep existing studies. You can evaluate compatible EDL 0.2.0 and 0.3.0
+exports when the split files, scaler and core dependencies match. To extend an
+old study, use its original code and environment. Start a new run directory
+when changing training code, settings or data. The notebooks locate this directory whether launched here,
 from the main project or from a notebook folder.
 
 ## Stage 1 — prepare or reuse saved data
@@ -74,9 +75,19 @@ The referenced imputer was not attached; no replacement method is assumed. Omit 
 
 Inputs used by a model must be finite; duplicate station-day keys are errors. Train target statistics use the actual supplied filled training labels. Feature/target scalers are fitted on training data only. To prevent leakage, verify that upstream predictor construction (including “static” variables and any imputed predictors) used only information available at prediction time.
 
-## Stages 2 and 3 — tune, then evaluate
+## Stages 2 and 3 — deep ensembles
 
-1. **Choose the model and feature option in advance.** Start with [CNN1D tuning](notebooks/hpt/cnn1d_hpt.ipynb). The first settings cell defaults to `at-bb-aod`, matching your reference. Use the same settings in its [final evaluation notebook](notebooks/final_eval/cnn1d_usage.ipynb). [FILES.md](FILES.md) links all six pairs. You may also set `PM25_FEATURE_OPTION`, `PM25_DATA_DIR`, and `PM25_RUN_DIR` (default `runs/` relative to this directory) before starting Jupyter.
+All six backbones are available in the same three notebooks. Keep the model, feature option, splits, outer seeds and study root consistent throughout. Each two-stage model requires `at-bb` or `at-bb-aod`. No additional installation is needed.
+
+1. [Hyperparameter tuning](notebooks/ensemble/hpt.ipynb): set `MODEL`, `SEEDS`, `N_MEMBERS` (default 5) and the search space. Each trial fits a **full ensemble** on the same training rows and minimizes validation mixture NLL. At 25 trials and 5 members, this means 125 member fits per outer seed. Raise `N_TRIALS` to resume. Save studies under `runs_ensemble/` or `PM25_ENSEMBLE_RUN_DIR`.
+2. [Final evaluation](notebooks/ensemble/final_eval.ipynb): restore the selected settings, fit and freeze the members for every requested seed, then load the test set. Use `REFIT=False` to reuse saved weights. Each evaluation CSV includes individual member means and variances, corrected sources when applicable, predictive intervals, and the aleatoric, epistemic and total variances and SDs. The notebook pools overlapping station-days for one set of plots.
+3. [Optional controls](notebooks/ensemble/control_exp.ipynb): after tuning, run noise injection, nested station reduction or region exclusion separately. Each condition uses that seed's selected settings. Change `PM25_ENSEMBLE_CONTROL_DIR` for a new set of outputs.
+
+For the [derivation and interpretation](METHODS.md#deep-ensembles), the distinction between members and outer seeds matters: one ensemble of five members needs **one** outer seed. Repeating it over five outer seeds fits 25 networks per condition, not five.
+
+## Stages 2 and 3 — evidential regression
+
+1. **Choose the model and feature option in advance.** Start with [CNN1D tuning](notebooks/edl/hpt/cnn1d_hpt.ipynb). The first settings cell defaults to `at-bb-aod`, matching your reference. Use the same settings in its [final evaluation notebook](notebooks/edl/final_eval/cnn1d_usage.ipynb). [FILES.md](FILES.md) links all six pairs. You may also set `PM25_FEATURE_OPTION`, `PM25_DATA_DIR`, and `PM25_RUN_DIR` (default `runs/` relative to this directory) before starting Jupyter.
 2. **Run the tuning notebook.** It uses `train.csv` and `val.csv` only. It saves an Optuna SQLite study, a CSV with all six training and validation scores for each completed trial, the selected settings and scaler under the seed's study directory (for seed 88, `runs/<ModelName>/<feature-option>/`) relative to this directory. The supplied notebook actually used a **single saved spatial holdout**, not five folds. This edition preserves that design. The default is 25 random trials, up to 100 epochs, patience 10, seed 88. The search also samples `evidential_weight` logarithmically from 0.0001 to 0.1. Only two-stage models with `USE_COSINE_SIMILARITY=True` sample `lambda_sim` from 0.02 to 0.05 in steps of 0.01; set the flag False to disable that penalty. It is always off for single-stage models. For a dry run reduce `PM25_N_TRIALS` and `PM25_MAX_EPOCHS`; use a separate run directory from your research study.
 3. **Run the matching final evaluation notebook in a fresh kernel.** It loads the saved choice (no Optuna search), fits with training data and validation early stopping, saves weights/preprocessing, reloads the frozen model, and then opens `test.csv`. Set `REFIT=False` to reload an existing fit. Training predictions and scores against `pm25_filled` are saved as `train_predictions.csv` and `train_scores.csv` in the run's `evaluation/` directory, alongside test predictions and observed-only test metrics. For multiple seeds, a separate `seed_summaries/` folder contains one set of four diagnostic figures (PIT, discard, daily network averages and prediction versus observation) and the aggregated station-day predictions. With one seed the figures sit beside its test predictions. Training scores are calculated at the restored model in evaluation mode. Test scores and plots are for reporting: do not use them to choose the architecture, feature set or tuning budget.
 
@@ -123,8 +134,8 @@ Lists specify candidates, scalar widths pin that parameter, and `threshold` alwa
 
 | Stage | Example for CNN1D | What it saves |
 |---|---|---|
-| Tune on train/validation only | [CNN1D multi-objective HPT](notebooks/hpt_multi/cnn1d_multi_hpt.ipynb) | One SQLite study per seed, full trial table, Pareto front, default representative and your validation choice |
-| Refit/load, then evaluate | [CNN1D multi-objective final evaluation](notebooks/final_eval_multi/cnn1d_multi_usage.ipynb) | Per-seed train/test predictions and scores; one set of figures after aligning station-days across seeds |
+| Tune on train/validation only | [CNN1D multi-objective HPT](notebooks/edl/hpt_multi/cnn1d_multi_hpt.ipynb) | One SQLite study per seed, full trial table, Pareto front, default representative and your validation choice |
+| Refit/load, then evaluate | [CNN1D multi-objective final evaluation](notebooks/edl/final_eval_multi/cnn1d_multi_usage.ipynb) | Per-seed train/test predictions and scores; one set of figures after aligning station-days across seeds |
 
 Both folders contain a notebook for each of the six models. In HPT, edit `SEARCH_SPACE`, `SAMPLER` (`"tpe"` by default or `"random"`), `N_STARTUP_TRIALS` (TPE only), `OBJECTIVES`, `PIT_BINS` and `PARETO_SELECTION`. Both tuners print their effective model-specific search space before Optuna runs. For example:
 
@@ -141,7 +152,7 @@ In both evaluation workflows, `MIN_SEED_COVERAGE=1` keeps all test station-days,
 
 ## Run the uncertainty controls
 
-Open [single-objective controls](notebooks/control_exp/uncertainty_controls_single.ipynb) or [multi-objective controls](notebooks/control_exp/uncertainty_controls_multi.ipynb) after tuning. Both load each seed's own saved settings. Run setup and then A, B or C independently. Each experiment has a progress bar, saves predictions/rosters and reports the mean and sample SD across seeds for each condition. A runs all requested training-noise SDs per seed. B runs all requested station-removal fractions per seed and reports the realized retained fraction. Include zero explicitly if you want a clean reference in A or B; five seeds and three distinct noise levels give 15 fits. C takes a list of regions and compares each excluded-region fit with one full-training reference per seed on identical regional test rows. Change the controls output path to rerun a completed experiment. A fixed-hyperparameter holdout is not evidence the region was unseen during tuning; for that claim, tune without the region as well. See [METHODS.md](METHODS.md) for the sampling, imputation and uncertainty interpretation.
+Open [single-objective controls](notebooks/edl/control_exp/uncertainty_controls_single.ipynb) or [multi-objective controls](notebooks/edl/control_exp/uncertainty_controls_multi.ipynb) after tuning. Both load each seed's own saved settings. Run setup and then A, B or C independently. Each experiment has a progress bar, saves predictions/rosters and reports the mean and sample SD across seeds for each condition. A runs all requested training-noise SDs per seed. B runs all requested station-removal fractions per seed and reports the realized retained fraction. Include zero explicitly if you want a clean reference in A or B; five seeds and three distinct noise levels give 15 fits. C takes a list of regions and compares each excluded-region fit with one full-training reference per seed on identical regional test rows. Change the controls output path to rerun a completed experiment. A fixed-hyperparameter holdout is not evidence the region was unseen during tuning; for that claim, tune without the region as well. See [METHODS.md](METHODS.md) for the sampling, imputation and uncertainty interpretation.
 
 ## Verify the installation
 

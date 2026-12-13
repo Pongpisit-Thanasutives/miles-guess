@@ -1,0 +1,194 @@
+{
+  "date": "2026-12-13",
+  "version": "0.4.0",
+  "platform": "Linux x86_64 CPU",
+  "python": "3.11.18",
+  "packages": {
+    "torch": "2.14.1+cpu",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "optuna": "5.0.0",
+    "matplotlib": "3.11.2",
+    "pandas": "2.3.3",
+    "scikit-learn": "1.9.1",
+    "jupyterlab": "4.6.6",
+    "pytest": "9.2.0"
+  },
+  "tests": {
+    "edl_passed": 105,
+    "ensemble_passed": 20,
+    "total_unique_passed": 125,
+    "runs": [
+      "124 passed in the full educational suite before the separated-tail quantile fix.",
+      "All 20 ensemble tests passed after the fix, including the additional regression test."
+    ]
+  },
+  "compatibility": "0.3.0 single and multi-objective EDL frozen TwoStageCNN1D fixtures reloaded: identical test prediction CSV bytes.",
+  "notebook_setup": {
+    "data": "temporary schema fixture, 21 rows per split; 13 observed test rows",
+    "kernel": "separate in-process IPython kernel per notebook",
+    "seeds": [
+      88,
+      89
+    ],
+    "epochs": 1,
+    "single_trials": 1,
+    "multi_trials": 2,
+    "ensemble_trials": 1,
+    "ensemble_model": "MLP",
+    "members_per_ensemble": 5,
+    "control_summary_rows": {
+      "A": 6,
+      "B": 8,
+      "C": 8
+    }
+  },
+  "notebooks": [
+    {
+      "notebook": "edl/hpt/cnn1d_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/hpt/db_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/hpt/mlp_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/hpt/two_stage_cnn1d_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/hpt/two_stage_db_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/hpt/two_stage_mlp_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/hpt_multi/cnn1d_multi_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/hpt_multi/db_multi_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/hpt_multi/mlp_multi_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/hpt_multi/two_stage_cnn1d_multi_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/hpt_multi/two_stage_db_multi_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/hpt_multi/two_stage_mlp_multi_hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "edl/final_eval/cnn1d_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/final_eval/db_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/final_eval/mlp_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/final_eval/two_stage_cnn1d_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/final_eval/two_stage_db_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/final_eval/two_stage_mlp_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/final_eval_multi/cnn1d_multi_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/final_eval_multi/db_multi_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/final_eval_multi/mlp_multi_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/final_eval_multi/two_stage_cnn1d_multi_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/final_eval_multi/two_stage_db_multi_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/final_eval_multi/two_stage_mlp_multi_usage.ipynb",
+      "code_cells": 7,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "edl/control_exp/uncertainty_controls_multi.ipynb",
+      "code_cells": 6,
+      "inline_pngs": 3
+    },
+    {
+      "notebook": "edl/control_exp/uncertainty_controls_single.ipynb",
+      "code_cells": 6,
+      "inline_pngs": 3
+    },
+    {
+      "notebook": "ensemble/hpt.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 2
+    },
+    {
+      "notebook": "ensemble/final_eval.ipynb",
+      "code_cells": 5,
+      "inline_pngs": 4
+    },
+    {
+      "notebook": "ensemble/control_exp.ipynb",
+      "code_cells": 6,
+      "inline_pngs": 4
+    }
+  ],
+  "limits": "No research data, native macOS/Windows, GPU, GUI or networked Jupyter kernel transport tested."
+}

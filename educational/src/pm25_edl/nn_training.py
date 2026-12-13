@@ -7,6 +7,7 @@ the label mask *before* computing any loss. Test data never enters fit_model.
 from copy import deepcopy
 from dataclasses import dataclass, field
 import math
+from numbers import Integral
 import random
 
 import numpy as np
@@ -28,6 +29,17 @@ class FitHistory:
     val_nll: list = field(default_factory=list)
     best_epoch: int = 0              # 1-indexed; also usable for a fixed-epoch fit
     best_val_nll: float | None = None
+
+
+def gaussian_nll(y, mean, variance):
+    """Per-label Gaussian NLL, including the normalizing constant.
+
+    Inputs have the same shape. Mask missing observations before calling.
+    The Gaussian member head already enforces a positive variance floor.
+    """
+    if not (y.shape == mean.shape == variance.shape):
+        raise ValueError("Gaussian labels, means and variances must have the same shape.")
+    return 0.5 * (math.log(2 * math.pi) + variance.log() + (y - mean).square() / variance)
 
 
 def nig_nll(y, gamma, nu, alpha, beta):
@@ -92,7 +104,10 @@ def _validation_nll(model, split, batch_size, device):
         out = _forward(model, batch, device)
         if out.gamma.shape != y.shape:
             raise ValueError("Model location and label shapes disagree.")
-        nll = nig_nll(y[mask], out.gamma[mask], out.nu[mask], out.alpha[mask], out.beta[mask])
+        if getattr(model, 'gaussian', False):
+            nll = gaussian_nll(y[mask], out.gamma[mask], out.variance[mask])
+        else:
+            nll = nig_nll(y[mask], out.gamma[mask], out.nu[mask], out.alpha[mask], out.beta[mask])
         total += nll.double().sum().item()
         count += nll.numel()
     if not count:
@@ -112,7 +127,8 @@ def fit_model(model, train, validation=None, *, epochs, lr=1e-3, patience=10,
     For a controlled Optuna comparison also call seed_everything(seed) before
     constructing each model. No optimizer state or weights are shared by trials.
     use_cosine_similarity=False disables the two-stage source penalty; it is
-    always absent for single-stage models.
+    always absent for single-stage models. A Gaussian member uses only its
+    own Gaussian NLL, with neither EDL nor cosine regularization.
     """
     if train.role != 'train' or train.target_col != 'pm25_filled':
         raise ValueError("Training requires the train split with pm25_filled labels.")
@@ -135,13 +151,17 @@ def fit_model(model, train, validation=None, *, epochs, lr=1e-3, patience=10,
         weighted_loss, count = 0., 0
         for batch in train.batches(batch_size=batch_size, shuffle=True, generator=rng):
             y = batch.y.to(device)
-            n = torch.isfinite(y).sum().item()
+            mask = torch.isfinite(y)
+            n = mask.sum().item()
             if not n:
                 continue
             optimizer.zero_grad(set_to_none=True)
             out = _forward(model, batch, device)
-            loss = evidential_loss(out, y, evidence_weight=evidence_weight, lambda_sim=lambda_sim,
-                                   use_cosine_similarity=use_cosine_similarity)
+            if getattr(model, 'gaussian', False):
+                loss = gaussian_nll(y[mask], out.gamma[mask], out.variance[mask]).mean()
+            else:
+                loss = evidential_loss(out, y, evidence_weight=evidence_weight, lambda_sim=lambda_sim,
+                                       use_cosine_similarity=use_cosine_similarity)
             if not torch.isfinite(loss):
                 raise FloatingPointError("Non-finite training loss; inspect the inputs and optimizer.")
             loss.backward()
@@ -167,18 +187,63 @@ def fit_model(model, train, validation=None, *, epochs, lr=1e-3, patience=10,
     return history
 
 
+def member_seeds(seed, n_members=5):
+    """Derive reproducible member seeds without reusing seed+i across studies."""
+    from .seeds import _seed
+
+    if isinstance(n_members, bool) or not isinstance(n_members, Integral) or n_members < 1:
+        raise ValueError("n_members must be a positive integer.")
+    children = np.random.SeedSequence(_seed(seed)).spawn(int(n_members))
+    seeds = tuple(int(child.generate_state(1)[0]) for child in children)
+    if len(set(seeds)) != len(seeds):
+        raise ValueError("Member seed collision. Choose another experiment seed.")
+    return seeds
+
+
+def fit_ensemble(prep, train, validation=None, *, model_kwargs=None, n_members=5, seed=88,
+                 epochs, lr=1e-3, patience=10, batch_size=64, weight_decay=0.,
+                 device='cpu', optimizer_name='Adam'):
+    """Independently fit Gaussian regressors to the same prepared training rows.
+
+    Only the random stream changes (initialization, batch order and dropout).
+    Each member has a fresh optimizer and its own validation checkpoint. Return
+    CPU models and histories in member_seeds order; predict_member moves one
+    model at a time to the requested device.
+    """
+    from .nn_models import build_gaussian_model
+
+    models, histories = [], []
+    for member_seed in member_seeds(seed, n_members):
+        seed_everything(member_seed)
+        model = build_gaussian_model(prep.model_name, **prep.model_kwargs, **(model_kwargs or {}))
+        history = fit_model(model, train, validation, epochs=epochs, lr=lr, patience=patience,
+                            batch_size=batch_size, weight_decay=weight_decay, seed=member_seed,
+                            device=device, optimizer_name=optimizer_name)
+        models.append(model.cpu())
+        histories.append(history)
+    return models, histories
+
+
+def predict_member(model, split, *, batch_size=64, device='cpu'):
+    """Export one member's mean, variance and optional sources in physical units."""
+    if not getattr(model, 'gaussian', False):
+        raise ValueError("predict_member requires a Gaussian member.")
+    return predict_frame(model, split, batch_size=batch_size, device=device)
+
+
 @torch.inference_mode()
 def predict_frame(model, split, *, batch_size=64, device='cpu'):
     """Predict every row, including missing labels; preserve input row order.
 
-    Export NIG parameters in physical units: beta_raw=beta_scaled*target_scale².
-    Corrected source columns are physical point estimates, not separate NIGs.
+    Export physical units: multiply NIG beta or Gaussian variance by target_scale².
+    Corrected source columns are physical point estimates, not separate distributions.
     """
     if split.role in ('val', 'test') and split.target_col != 'pm25':
         raise ValueError("Validation/test predictions must use observed pm25.")
     model.to(device).eval()
     n = len(split.frame)
-    names = ['gamma', 'nu', 'alpha', 'beta']
+    gaussian = getattr(model, 'gaussian', False)
+    names = ['gamma', 'variance'] if gaussian else ['gamma', 'nu', 'alpha', 'beta']
     values = {name: np.empty(n, dtype=np.float64) for name in names}
     seen = np.zeros(n, dtype=bool)
     sources = None
@@ -190,7 +255,8 @@ def predict_frame(model, split, *, batch_size=64, device='cpu'):
                 and len(np.unique(ids)) == ids.size and not seen[ids].any()):
             raise ValueError("Duplicate, invalid or misaligned row IDs in prediction batch.")
         seen[ids] = True
-        for key, tensor in zip(names, (out.pred_physical, out.nu, out.alpha, out.beta)):
+        for key in names:
+            tensor = out.pred_physical if key == 'gamma' else getattr(out, key)
             values[key][ids] = tensor.reshape(-1).cpu().numpy()
         if out.s_corrected is not None:
             if sources is None:
@@ -198,10 +264,13 @@ def predict_frame(model, split, *, batch_size=64, device='cpu'):
             sources[ids] = out.s_corrected.reshape(-1, 3).cpu().numpy()
     if not n or not seen.all():
         raise ValueError("No data or omitted rows during prediction.")
-    values['beta'] *= std**2
+    values['variance' if gaussian else 'beta'] *= std**2
     if not all(np.isfinite(v).all() for v in values.values()):
-        raise FloatingPointError("Non-finite NIG output.")
-    if not ((values['alpha'] > 1).all() and (values['nu'] > 0).all() and (values['beta'] > 0).all()):
+        raise FloatingPointError("Non-finite Gaussian output." if gaussian else "Non-finite NIG output.")
+    if gaussian:
+        if not (values['variance'] > 0).all():
+            raise FloatingPointError("Invalid Gaussian variance.")
+    elif not ((values['alpha'] > 1).all() and (values['nu'] > 0).all() and (values['beta'] > 0).all()):
         raise FloatingPointError("Invalid NIG parameter domain.")
     if sources is not None:
         # The forward sum uses model precision. Re-sum the *exported* source
@@ -212,11 +281,12 @@ def predict_frame(model, split, *, batch_size=64, device='cpu'):
             raise FloatingPointError("Non-finite corrected source estimates.")
         values['gamma'] = total
     values['pred'] = values['gamma']
-    aleatoric = values['beta'] / (values['alpha'] - 1)
-    epistemic = aleatoric / values['nu']
-    for name, variance in [('aleatoric', aleatoric), ('epistemic', epistemic),
-                           ('total', aleatoric + epistemic)]:
-        values[name + '_std'] = np.sqrt(variance)
+    if not gaussian:
+        aleatoric = values['beta'] / (values['alpha'] - 1)
+        epistemic = aleatoric / values['nu']
+        for name, variance in [('aleatoric', aleatoric), ('epistemic', epistemic),
+                               ('total', aleatoric + epistemic)]:
+            values[name + '_std'] = np.sqrt(variance)
     if sources is not None:
         for i, source in enumerate(('cmaq_pm25_bb', 'cmaq_pm25_anthro', 'cmaq_pm25_othr')):
             values['s_corrected_' + source] = sources[:, i]

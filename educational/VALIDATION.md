@@ -1,5 +1,34 @@
 # What was verified
 
+## Gaussian deep ensembles (0.4.0 / py311.16, 2026-12-13)
+
+**125 distinct educational tests passed** (105 EDL/shared and 20 ensemble).
+The initial suite passed 124 tests. After hardening mixture quantiles for
+widely separated Gaussian components, the ensemble suite passed all 20 tests,
+including the new regression test. Tests cover all six backbones, identical
+training rows, independent initializations and optimizers, finite-label masking,
+physical variance scaling, exact two-stage source totals and the divisor M.
+Checks against independent density and numerical quantile calculations cover
+one-member, asymmetric and separated mixtures. A held-out test file was
+created only after the study and refit for the end-to-end checkpoint test.
+A checkpoint mismatch was rejected. Frozen single- and multi-objective
+EDL two-stage CNN1D runs generated with 0.3.0 yielded identical test
+prediction CSVs after loading in this release on the same CPU.
+
+All **29 notebooks** ran in separate in-process IPython kernels on a temporary
+station-schema fixture. The three ensemble notebooks used MLP, two outer seeds
+and five members, a one-trial, one-epoch budget, and two regional holdouts.
+The test fixture had 21 rows and 13 finite observed targets. Figures rendered
+inline. The existing 26 EDL notebooks were moved unchanged. See
+[the execution record](validation-ensemble.json) for budgets, versions,
+cell counts and figures.
+
+Environment: Python 3.11.18, CPU PyTorch 2.14.1, NumPy 2.4.6, Optuna 5.0.0,
+Linux x86-64. The standalone editable install passed pip check. These are
+software tests, not research estimates of calibration, coverage or accuracy.
+The user's station data, native macOS/Windows, GPU training, interactive
+GUI backends and Jupyter network transport were not tested for this release.
+
 ## Multi-objective workflows and matched seed plots (0.3.0 / py311.15, 2026-12-04)
 
 **105 educational tests passed.** All **26 educational notebooks** executed with two seeds in Python 3.11.18 on Linux CPU (PyTorch 2.14.1+cpu, NumPy 2.4.6, Optuna 5.0.0, Matplotlib 3.11.2). The 156 executed code cells produced 78 inline figures. The 435 passing main-package tests and six skips are recorded in the integrated validation report.
@@ -88,6 +117,6 @@ python -m pm25_edl.split_cli --self-test
 python tests/run_notebooks.py
 ```
 
-The notebook runner needs the standalone `optuna,notebooks` extras or the main `educational` extra. Use `--work /path/to/empty/qa_directory` to retain its mock splits, executed notebooks and run artifacts. The runner refuses to use a nonempty output directory. For hosts without Jupyter socket access add `--in-process`. Every research notebook's last cell calls a schema-shaped contract check. The ordinary notebooks do not read the QA dataset unless you explicitly point them at it.
+The notebook runner needs the standalone `optuna,notebooks` extras or the main `educational` extra. Use `--work /path/to/empty/qa_directory` to retain its mock splits, executed notebooks and run artifacts. The runner refuses to use a nonempty output directory. For hosts without Jupyter socket access add `--in-process`. The notebooks check schema fixtures or the corresponding outputs of the trained models. The ordinary notebooks do not read the QA dataset unless you explicitly point them at it.
 
-[validation.json](validation.json) provides compact machine-readable evidence; there are no fixture weights, sample predictions or artificial performance scores packaged as research outputs.
+[validation-ensemble.json](validation-ensemble.json) records the current checks; [validation.json](validation.json) documents the initial edition; there are no fixture weights, sample predictions or artificial performance scores packaged as research outputs.

@@ -1,10 +1,9 @@
-"""Six evidential PM2.5 regressors; tensors keep time before features.
+"""Six PM2.5 architectures for EDL or Gaussian deep-ensemble members.
 
-The deterministic reference backbones are unchanged in design. A normal–inverse-
-gamma (NIG) output replaces each point head. Two-stage models use the sum of
-their corrected source concentrations for the NIG location; only the three
-evidence parameters are learned by a separate head. The distribution describes
-the total PM2.5 concentration, not three independently observed source targets.
+The reference backbones keep time before features. Two-stage models use the sum
+of corrected source concentrations as their location; a separate head predicts
+the three NIG evidence parameters or the Gaussian variance. The distribution
+describes total PM2.5, not three independently observed source targets.
 """
 from __future__ import annotations
 
@@ -27,6 +26,16 @@ class EDLOutput:
     pred_physical: Tensor           # Predicted mean in original concentration units.
     s_corrected: Tensor | None = None  # Nonnegative source concentrations, original units.
     s_delta: Tensor | None = None      # Unclamped residuals in source-standardized units.
+
+
+@dataclass
+class GaussianOutput:
+    """One deep-ensemble member, shaped [B] or [B,T] like EDLOutput."""
+
+    gamma: Tensor                   # Mean in standardized target space.
+    variance: Tensor                # Variance in standardized units squared.
+    pred_physical: Tensor           # Mean in original concentration units.
+    s_corrected: Tensor | None = None  # Optional physical BB/anthro/othr concentrations.
 
 
 def suggest_chain(trial, names, low=5, high=8):
@@ -111,11 +120,12 @@ def _constant(value, name, size, positive=False):
     return t.reshape(()) if size == 1 else t
 
 
-class _EvidentialRegressor(nn.Module):
+class _PM25Regressor(nn.Module):
     """Apply the common output contract to a tabular, causal or dual backbone."""
     seq = False
     dual = False
     two_stage = False
+    gaussian = False
 
     def __init__(self, backbone, width, target_mean, target_scale,
                  source_mean=None, source_scale=None, threshold=0.0, head_kwargs=None):
@@ -123,8 +133,11 @@ class _EvidentialRegressor(nn.Module):
         self.backbone = backbone
         self.register_buffer("target_mean", _constant(target_mean, "target_mean", 1))
         self.register_buffer("target_scale", _constant(target_scale, "target_scale", 1, positive=True))
-        # MILES-GUESS LinearNormalGamma uses a spectrally normalized projection.
-        self.nig_head = spectral_norm(nn.Linear(width, 3 if self.two_stage else 4))
+        if self.gaussian:
+            self.gaussian_head = nn.Linear(width, 1 if self.two_stage else 2)
+        else:
+            # MILES-GUESS LinearNormalGamma uses a spectrally normalized projection.
+            self.nig_head = spectral_norm(nn.Linear(width, 3 if self.two_stage else 4))
         if self.two_stage:
             if source_mean is None or source_scale is None:
                 raise ValueError("Two-stage source heads require the three TRAINING source means/scales.")
@@ -135,7 +148,7 @@ class _EvidentialRegressor(nn.Module):
                 raise ValueError("threshold is the physical lower bound and must be nonnegative.")
             self.heads = nn.ModuleList(CorrectionHead(width, **head_kwargs) for _ in range(3))
 
-    def forward(self, x: Tensor, x_static: Tensor | None = None) -> EDLOutput:
+    def forward(self, x: Tensor, x_static: Tensor | None = None) -> EDLOutput | GaussianOutput:
         if x.ndim != (3 if self.seq else 2):
             raise ValueError(f"{type(self).__name__} expects " + ("[B,T,F]." if self.seq else "[B,F]."))
         if self.dual:
@@ -146,7 +159,7 @@ class _EvidentialRegressor(nn.Module):
             if x_static is not None:
                 raise ValueError("For MLP/CNN1D, include static features in x.")
             h = self.backbone(x)
-        raw = self.nig_head(h)
+        raw = self.gaussian_head(h) if self.gaussian else self.nig_head(h)
         corrected = delta = None
         if self.two_stage:
             # Preprocessing explicitly orders the first three standardized columns.
@@ -161,19 +174,25 @@ class _EvidentialRegressor(nn.Module):
             gamma, raw = raw[..., 0], raw[..., 1:]
             pred = gamma * self.target_scale + self.target_mean
 
+        if self.gaussian:
+            # Predict variance directly, not standard deviation. The floor is
+            # in standardized units and keeps log(variance) finite.
+            variance = F.softplus(raw[..., 0]) + 1e-6
+            return GaussianOutput(gamma, variance, pred, corrected)
+
         # A margin prevents softplus underflow or rounding alpha to exactly one.
         nu, a, beta = (F.softplus(raw) + torch.finfo(raw.dtype).eps).unbind(dim=-1)
         return EDLOutput(gamma, nu, 1.0 + a, beta, pred, corrected, delta)
 
 
-class MLP(_EvidentialRegressor):
+class MLP(_PM25Regressor):
     """Tabular EDL model. x: [B, all features]."""
     def __init__(self, n_features, h1=64, h2=32, hout=32, drop_rate=0.1,
                  target_mean=0., target_scale=1.):
         super().__init__(SharedMLP(n_features, h1, h2, hout, drop_rate), hout, target_mean, target_scale)
 
 
-class CNN1D(_EvidentialRegressor):
+class CNN1D(_PM25Regressor):
     """Causal EDL model. x: [B,T, all features], including repeated static features."""
     seq = True
 
@@ -182,7 +201,7 @@ class CNN1D(_EvidentialRegressor):
         super().__init__(SharedCNN1D(n_features, h1, h2, hout, drop_rate), hout, target_mean, target_scale)
 
 
-class DB(_EvidentialRegressor):
+class DB(_PM25Regressor):
     """Dual-branch EDL model. x: [B,T, dynamic features]; x_static: [B,7]."""
     seq = dual = True
 
@@ -193,7 +212,7 @@ class DB(_EvidentialRegressor):
         super().__init__(backbone, hts3 + hstt2, target_mean, target_scale)
 
 
-class TwoStageMLP(_EvidentialRegressor):
+class TwoStageMLP(_PM25Regressor):
     """Tabular backbone and three CMAQ residual heads."""
     two_stage = True
 
@@ -205,7 +224,7 @@ class TwoStageMLP(_EvidentialRegressor):
                          dict(hh1=hh1, hh2=hh2, hsk=hsk, hdrop_rate=hdrop_rate))
 
 
-class TwoStageCNN1D(_EvidentialRegressor):
+class TwoStageCNN1D(_PM25Regressor):
     """Causal CNN backbone and three CMAQ residual heads per date."""
     seq = two_stage = True
 
@@ -217,7 +236,7 @@ class TwoStageCNN1D(_EvidentialRegressor):
                          dict(hh1=hh1, hh2=hh2, hsk=hsk, hdrop_rate=hdrop_rate))
 
 
-class TwoStageDB(_EvidentialRegressor):
+class TwoStageDB(_PM25Regressor):
     """Dual backbone with the reference 1×1 fusion before its three correction heads."""
     seq = dual = two_stage = True
 
@@ -233,14 +252,49 @@ class TwoStageDB(_EvidentialRegressor):
 MODELS = {c.__name__: c for c in (MLP, CNN1D, DB, TwoStageMLP, TwoStageCNN1D, TwoStageDB)}
 
 
+# Choose the likelihood before constructing the model. These members inherit
+# the complete architecture and never allocate an unused evidential head.
+class GaussianMLP(MLP):
+    gaussian = True
+
+
+class GaussianCNN1D(CNN1D):
+    gaussian = True
+
+
+class GaussianDB(DB):
+    gaussian = True
+
+
+class GaussianTwoStageMLP(TwoStageMLP):
+    gaussian = True
+
+
+class GaussianTwoStageCNN1D(TwoStageCNN1D):
+    gaussian = True
+
+
+class GaussianTwoStageDB(TwoStageDB):
+    gaussian = True
+
+
+GAUSSIAN_MODELS = {
+    MLP: GaussianMLP, CNN1D: GaussianCNN1D, DB: GaussianDB,
+    TwoStageMLP: GaussianTwoStageMLP, TwoStageCNN1D: GaussianTwoStageCNN1D,
+    TwoStageDB: GaussianTwoStageDB,
+}
+
+
 def build_model(name, n_features, n_static=0, *, feature_option=None, source_mean=None,
-                source_scale=None, target_mean=0., target_scale=1., **architecture):
+                source_scale=None, target_mean=0., target_scale=1., gaussian=False, **architecture):
     """Construct a named model; pass the dimensions/statistics from the fitted preprocessor."""
     key = str(name).lower().replace('_', '').replace('-', '')
     try:
         cls = {n.lower(): c for n, c in MODELS.items()}[key]
     except KeyError:
         raise ValueError(f"Unknown model {name!r}; choose one of {list(MODELS)}.") from None
+    if gaussian:
+        cls = GAUSSIAN_MODELS[cls]
     if feature_option is not None and feature_option not in ('baseline', 'at-bb', 'at-bb-aod'):
         raise ValueError(f"Unknown CMAQ feature option: {feature_option!r}.")
     if cls.two_stage:
@@ -253,6 +307,11 @@ def build_model(name, n_features, n_static=0, *, feature_option=None, source_mea
         raise ValueError("n_static is separate only for DB. MLP/CNN1D include static columns in x.")
     model = cls(n_features, target_mean=target_mean, target_scale=target_scale, **architecture)
     return model
+
+
+def build_gaussian_model(name, n_features, n_static=0, **kwargs):
+    """Build one Gaussian member with the same preprocessing and architecture as EDL."""
+    return build_model(name, n_features, n_static, gaussian=True, **kwargs)
 
 
 def self_test():

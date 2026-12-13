@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pm25-edl-edu"
-description = "Educational evidential PM2.5 regression models and uncertainty evaluation"
+description = "Educational PM2.5 uncertainty estimation with evidential regression and deep ensembles"
 readme = "README.md"
 license-files = ["LICENSE"]
 dynamic = ["version"]

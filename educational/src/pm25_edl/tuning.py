@@ -33,8 +33,13 @@ def _code_hashes():
     return {f: _digest(Path(__file__).with_name(f)) for f in modules}
 
 
-# Read known release 0.2.0 selections without relaxing checks on training
-# code, model, scaler or data. Extending a study always requires the exact manifest.
+# Read selections from the two known EDL-only releases. The Gaussian branch
+# does not change their EDL predictions. Resume still requires the exact manifest.
+_V030 = {
+    "nn_models.py": "6e9963f38e19023d2dc271cc21f2eb4df58999f4ad75c745093b8dee5fa270ad",
+    "nn_training.py": "a707cf036a5d08103f512d880605946e30636c39b1b179cf423ed04c52c3274c",
+    "tuning.py": "769de2d44158e9e101ea874a759ae2e04b906cd89f0ed28b707263c5a0a7baa1",
+}
 _V020 = {
     "metrics.py": "7c4e2919d77e34b611667aff79ed22ec9f49c8539753b9b215912b6a1b034ea6",
     "tuning.py": "08c30e8a88ff808e7b538ab27957e4c6cedba8a3db1814ea798c7b99fec3d364",
@@ -43,7 +48,8 @@ _V020 = {
 
 
 def _can_read_export(saved, current):
-    return saved == current or saved == {f: _V020.get(f, h) for f, h in current.items()}
+    previous = {f: _V030.get(f, h) for f, h in current.items()}
+    return saved in (current, previous, {f: _V020.get(f, h) for f, h in previous.items()})
 
 
 def _versions():

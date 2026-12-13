@@ -32,6 +32,8 @@ def run(work, in_process=False):
                PM25_FEATURE_OPTION="at-bb-aod", PM25_N_TRIALS="1", PM25_SEEDS="88,89",
                PM25_SPLIT_MODE="fixed", PM25_HOLDOUT_REGIONS="region0,region1",
                PM25_MULTI_RUN_DIR=str(work/"runs_multi"), PM25_CONTROL_DIR=str(work/"controls"),
+               PM25_ENSEMBLE_RUN_DIR=str(work/"ensemble_runs"), PM25_N_MEMBERS="5",
+               PM25_ENSEMBLE_CONTROL_DIR=str(work/"ensemble_controls"),
                PM25_MODEL="MLP", PM25_SAMPLER="tpe", PM25_STARTUP_TRIALS="1",
                PM25_MAX_EPOCHS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
     # Register this Python only for this check, without modifying the user's kernels.
@@ -47,20 +49,24 @@ def run(work, in_process=False):
     try:
         summary = []
         # Exercise both initialization seeds on exactly the same fixture splits.
-        for phase, count, minimum_images in (("hpt",6,2), ("hpt_multi",6,2), ("final_eval",6,4),
-                                             ("final_eval_multi",6,4), ("control_exp",2,3)):
+        phases = [("edl", "hpt", 6, 2), ("edl", "hpt_multi", 6, 2),
+                  ("edl", "final_eval", 6, 4), ("edl", "final_eval_multi", 6, 4),
+                  ("edl", "control_exp", 2, 3), ("ensemble", "hpt", 1, 2),
+                  ("ensemble", "final_eval", 1, 4), ("ensemble", "control_exp", 1, 3)]
+        for method, phase, count, minimum_images in phases:
             env["PM25_N_TRIALS"] = "2" if phase=="hpt_multi" else "1"
             if phase=="hpt_multi":
                 env["PM25_PARETO_SELECTION"] = "balanced"
             else:
                 env.pop("PM25_PARETO_SELECTION",None)
-            books = sorted((root / "notebooks" / phase).glob("*.ipynb"))
+            folder = root / "notebooks" / method
+            books = sorted((folder / phase).glob("*.ipynb")) if method == "edl" else [folder / f"{phase}.ipynb"]
             if len(books) != count:
                 raise RuntimeError(f"Expected {count} {phase} notebooks, found {len(books)}")
-            output = work / phase
-            output.mkdir()
+            output = work / method / phase
+            output.mkdir(parents=True)
             for path in books:
-                print(f"Executing {phase}/{path.name}", flush=True)
+                print(f"Executing {method}/{phase}/{path.name}", flush=True)
                 nb = nbformat.read(path, as_version=4)
                 nbformat.validate(nb)
                 if in_process:
@@ -79,7 +85,7 @@ def run(work, in_process=False):
                 images = sum("image/png" in out.get("data", {}) for c in code for out in c.outputs)
                 if images < minimum_images or (phase.startswith("final_eval") and images != 4):
                     raise AssertionError(f"Missing inline plotting outputs in {path.name}: {images}")
-                summary.append(dict(notebook=f"{phase}/{path.name}", code_cells=len(code), inline_pngs=images))
+                summary.append(dict(notebook=path.relative_to(root / "notebooks").as_posix(), code_cells=len(code), inline_pngs=images))
                 nbformat.write(nb, output / path.name)
         (work / "execution.json").write_text(json.dumps(summary, indent=2))
     finally:

@@ -273,22 +273,46 @@ def plot_control(summary, experiment):
     return fig
 
 
+def _fit_control_ensemble(directory, train, val, test, model_name, feature_option,
+                          model_kwargs, fit_kwargs, seed):
+    """One condition: fit one scaler, then give every member exactly the same data."""
+    from .ensemble import predict_ensemble
+    from .nn_training import fit_ensemble, member_seeds
+
+    directory.mkdir(parents=True)
+    prep = Preprocessor.fit(train, model_name, feature_option)
+    prep.save(directory / "preprocessor.json")
+    models, histories = fit_ensemble(
+        prep, prep.transform(train, "train"), prep.transform(val, "val"),
+        model_kwargs=model_kwargs, seed=seed, **fit_kwargs,
+    )
+    pred = predict_ensemble(models, prep.transform(test, "test"), device=fit_kwargs.get("device", "cpu"),
+                            batch_size=fit_kwargs.get("batch_size", 64))
+    pred.to_csv(directory / "predictions.csv", index=False)
+    _save_stations(directory, train, val, test)
+    history = dict(member_seeds=member_seeds(seed, len(models)), histories=[vars(h) for h in histories])
+    (directory / "fit_history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
+    return pred, [h.best_epoch for h in histories]
+
+
 def load_control_settings(splits, runs, *, model_name, feature_option, mode="single", selection=None):
     """Read and validate the hyperparameters from every seed's own tuning study."""
     from . import tuning, multi_obs_tuning
 
-    if mode not in ("single", "multi") or (mode == "single" and selection is not None):
-        raise ValueError("Choose single or multi; Pareto selection applies only to multi.")
+    if mode not in ("single", "multi", "ensemble") or (mode != "multi" and selection is not None):
+        raise ValueError("Choose single, multi or ensemble; Pareto selection applies only to multi.")
     if set(splits) != set(runs):
         raise ValueError("Supply one matching split and study directory per seed.")
     settings = {}
     for seed in parse_seeds(runs):
         context = dict(model_name=model_name, feature_option=feature_option, split_dir=splits[seed])
-        best = (
-            tuning.load_best(runs[seed], **context)
-            if mode == "single"
-            else multi_obs_tuning.load_selection(runs[seed], selection=selection, **context)
-        )
+        if mode == "ensemble":
+            from . import ensemble_tuning
+            best = ensemble_tuning.load_best(runs[seed], **context)
+        elif mode == "single":
+            best = tuning.load_best(runs[seed], **context)
+        else:
+            best = multi_obs_tuning.load_selection(runs[seed], selection=selection, **context)
         if best["fit_kwargs"]["seed"] != seed:
             raise ValueError(f"Study {runs[seed]} was not tuned with seed {seed}.")
         settings[seed] = best
@@ -356,6 +380,14 @@ def run_control(
             )
     if len({(b["interval_level"], b.get("pit_bins", 10)) for b in settings_by_seed.values()}) != 1:
         raise ValueError("Comparing seed scores requires matching interval levels and PIT bins.")
+    sizes = {b["fit_kwargs"].get("n_members") for b in settings_by_seed.values()}
+    if len(sizes) != 1:
+        raise ValueError("Use the same method and ensemble size across control seeds.")
+    ensemble = None not in sizes
+    fit_condition, score = _fit, score_predictions
+    if ensemble:
+        from .ensemble_metrics import score_predictions as score
+        fit_condition = _fit_control_ensemble
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
@@ -395,7 +427,7 @@ def run_control(
                 return _impute_training(frame, obs, train_imputer, seed)
 
             def fit(tag, tr, vl=val, te=test):
-                pred, epoch = _fit(
+                pred, epoch = fit_condition(
                     folder / tag,
                     tr,
                     vl,
@@ -407,7 +439,7 @@ def run_control(
                     seed,
                 )
                 return pred, dict(
-                    best_epoch=epoch,
+                    **({"member_best_epochs": epoch} if ensemble else {"best_epoch": epoch}),
                     n_train_rows=len(tr),
                     n_train_stations=tr.stcode.nunique(),
                     directory=str((folder / tag).relative_to(out)),
@@ -426,7 +458,7 @@ def run_control(
                         n_test_stations=pred.stcode.nunique(),
                         mean_aleatoric_variance=pred.aleatoric_variance.mean(),
                         mean_epistemic_variance=pred.epistemic_variance.mean(),
-                        **score_predictions(
+                        **score(
                             pred, interval_level=b["interval_level"], pit_bins=b.get("pit_bins", 10)
                         ),
                     )
@@ -506,6 +538,7 @@ def summarize_controls(frame):
             "n_train_stations",
             "n_obs",
         ] + (["retained_fraction"] if exp == "B" else [])
+        cols.extend(k for k in ("coverage", "mean_width") if k in rows)
         group = rows.groupby(keys, sort=False)
         stats = group[cols].agg(["mean", "std", "count"])
         stats.columns = ["_".join(c) for c in stats.columns]
