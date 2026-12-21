@@ -154,6 +154,26 @@ In both evaluation workflows, `MIN_SEED_COVERAGE=1` keeps all test station-days,
 
 Open [single-objective controls](notebooks/edl/control_exp/uncertainty_controls_single.ipynb) or [multi-objective controls](notebooks/edl/control_exp/uncertainty_controls_multi.ipynb) after tuning. Both load each seed's own saved settings. Run setup and then A, B or C independently. Each experiment has a progress bar, saves predictions/rosters and reports the mean and sample SD across seeds for each condition. A runs all requested training-noise SDs per seed. B runs all requested station-removal fractions per seed and reports the realized retained fraction. Include zero explicitly if you want a clean reference in A or B; five seeds and three distinct noise levels give 15 fits. C takes a list of regions and compares each excluded-region fit with one full-training reference per seed on identical regional test rows. Change the controls output path to rerun a completed experiment. A fixed-hyperparameter holdout is not evidence the region was unseen during tuning; for that claim, tune without the region as well. See [METHODS.md](METHODS.md) for the sampling, imputation and uncertainty interpretation.
 
+## Compare baseline with at-bb
+
+Use the same train/validation/test station assignments and the same outer seeds for both inputs. DB is the default; MLP and CNN1D also support both inputs. The two-stage models require source information, so they cannot run this comparison.
+
+| Question | Notebook and settings |
+|---|---|
+| What changes when the input changes but the baseline settings stay fixed? | Run baseline HPT per seed, then [fixed EDL](notebooks/edl/feature_comp/fixed_hyperparameters.ipynb) or [fixed ensemble](notebooks/ensemble/feature_comp/fixed_hyperparameters.ipynb). For EDL choose `MODE="single"` or `"multi"`. The ensemble uses the saved member count and seeds. |
+| Does the result depend on EDL regularization? | [Evidential weight sensitivity](notebooks/edl/feature_comp/evidential_weight_sensitivity.ipynb): set `EVIDENTIAL_WEIGHTS` to one or more prespecified nonnegative values, e.g. `[0, 0.001, 0.01]`. Zero disables the penalty. The same list applies to both inputs and every seed. |
+| What can each feature set achieve when tuned separately? | Run the original HPT and final evaluation pair twice, once per feature set. Enable `CHECK_SEPARATE` in the fixed notebook to compare completed trial counts, search spaces, sampler, objectives, validation selection rule and other study settings. Changes in this comparison reflect both features and selected hyperparameters. |
+
+The original loader verifies the **baseline** study against its own hashes and train/validation files. Only settings transfer. Each fit uses new weights and a train-only scaler in the required feature order. For DB the temporal input changes from five to seven channels; the seven static features remain fixed. Early stopping may restore different epochs. This design favors the baseline's tuning context; do not select a penalty or a seed from the test results.
+
+Outputs go to `feature_comparisons/<mode>/<model>/<experiment>/` (override the base with `PM25_COMPARISON_DIR`). Use a fresh output directory for a new run. In each `seed_<n>/<condition>/<feature>/`, `condition.json` records the original study selection under `source` and the actual feature option, inputs and settings at top level. The fit, scaler, validation history and station-day predictions are saved beside it. Inspect `paired_differences.csv` for **at-bb minus baseline**, and `paired_summary.csv` for the mean, sample SD and number of seeds. The score and uncertainty summaries use observed test rows only; the CSVs retain predictions even when an observation is missing.
+
+## Map a frozen model
+
+Open [daily prediction and uncertainty mapping](notebooks/mapping/predict_maps.ipynb). Choose `SOURCE` (`fixed`, `evidential_weight` or `final_eval`), `MODE` (`single`, `multi` or `ensemble`), seed and months. Set `GRID_ROOT` to the parent of `cmaq/` and `wrf/`, and `LAND_USE` to the seven-channel `lu_data.npy`. For DB/CNN1D supply the previous month's files for 12 days of causal context, including across years. When both previous files are absent the notebook warns and starts a new sequence. A grid with missing required inputs yields NaN at those pixel-days, except that missing elevation becomes zero as in the original notebook.
+
+The mapper keeps the source grid order and writes four daily float32 arrays per month and feature set under `maps/`. The prediction is in µg/m³; the aleatoric, epistemic and total **variances** are in (µg/m³)². The preview uses standard deviations. These are pointwise uncertainties, not the uncertainty of an area average. For the original 1,935 × 1,440 grid, allow about 1.29 GiB per 31-day month per feature set. Reduce pixel batch size or days per chunk for less memory use. No LightGBM or new packages are required.
+
 ## Verify the installation
 
 For the educational-only installation, run from this directory:
@@ -164,4 +184,4 @@ python -m pip install -e ".[optuna,test]"
 python -m pytest -q tests
 ```
 
-For an end-to-end smoke run of every notebook with explicitly generated schema fixtures and a small training budget, see [VALIDATION.md](VALIDATION.md). Research notebooks do not silently create or substitute data.
+For end-to-end checks with explicitly generated schema fixtures and a small training budget, see [VALIDATION.md](VALIDATION.md). Research notebooks do not silently create or substitute data.

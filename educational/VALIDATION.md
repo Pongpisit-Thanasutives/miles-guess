@@ -1,5 +1,29 @@
 # What was verified
 
+## Feature comparisons and prediction maps (0.5.0, 2026-12-21)
+
+**136 tests passed** on Linux x86-64, Python 3.11.18, PyTorch 2.14.1+cpu,
+NumPy 2.4.6 and Optuna 5.0.0. The editable install and package dependency
+check passed. The four new notebooks executed in IPython with temporary
+fixtures, and all 33 notebooks passed format validation. The 29 existing
+notebooks are unchanged from 0.4.0. The original notebook runner below
+exercises those 29; the new automated workflow tests are part of pytest.
+
+- Fixed comparisons used two outer seeds, DB and a baseline study per seed.
+  Tests checked agreement with original baseline fits, fresh at-bb input
+  scaling, identical trial settings, observed-only scoring, unmodified
+  study files and rejection of changed splits or corrupted checkpoints.
+  A separate audit rejected unequal completed trial budgets.
+- Sensitivity checks included a single manual weight, four matched weights
+  with a saved Pareto choice, and an automated zero-penalty case.
+- The mapping notebook ran from fixed EDL, manual-weight EDL and independently
+  tuned ensemble fits. Grid tests compared pixel results against the station
+  pipeline, including a December–January boundary, gaps, masked pixels,
+  five-day chunks, original-unit scaling and ensemble disagreement.
+- These tests validate implementation on small fixtures. Native Windows,
+  macOS and GPU runs, the full Thailand rasters, and predictive performance
+  on real monitoring data were not tested in this release.
+
 ## Gaussian deep ensembles (0.4.0 / py311.16, 2026-12-13)
 
 **125 distinct educational tests passed** (105 EDL/shared and 20 ensemble).
@@ -119,4 +143,4 @@ python tests/run_notebooks.py
 
 The notebook runner needs the standalone `optuna,notebooks` extras or the main `educational` extra. Use `--work /path/to/empty/qa_directory` to retain its mock splits, executed notebooks and run artifacts. The runner refuses to use a nonempty output directory. For hosts without Jupyter socket access add `--in-process`. The notebooks check schema fixtures or the corresponding outputs of the trained models. The ordinary notebooks do not read the QA dataset unless you explicitly point them at it.
 
-[validation-ensemble.json](validation-ensemble.json) records the current checks; [validation.json](validation.json) documents the initial edition; there are no fixture weights, sample predictions or artificial performance scores packaged as research outputs.
+[validation-ensemble.json](validation-ensemble.json) records the 0.4.0 checks; [validation.json](validation.json) documents the initial edition; there are no fixture weights, sample predictions or artificial performance scores packaged as research outputs.

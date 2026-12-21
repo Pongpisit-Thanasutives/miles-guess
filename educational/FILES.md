@@ -2,6 +2,18 @@
 
 Start with the [installation and workflow](README.md). Use the shared ensemble notebooks below or choose an EDL model’s HPT and final evaluation pair.
 
+## Feature comparisons and mapping
+
+| File | Purpose |
+|---|---|
+| [Fixed EDL](notebooks/edl/feature_comp/fixed_hyperparameters.ipynb) · [Fixed ensemble](notebooks/ensemble/feature_comp/fixed_hyperparameters.ipynb) | Refit both feature sets with each seed's validated baseline settings and inspect paired results. |
+| [EDL sensitivity](notebooks/edl/feature_comp/evidential_weight_sensitivity.ipynb) | Compare matched evidence penalties, predictions, scores and all variance components. |
+| [Mapping](notebooks/mapping/predict_maps.ipynb) | Select a frozen fit, process daily rasters and compare maps on shared scales. |
+| [feature_comp.py](src/pm25_edl/feature_comp.py) | Paired fitting, observed-only evaluation, contrasts, daily comparisons and optional independent study audit. |
+| [checkpoints.py](src/pm25_edl/checkpoints.py) | Verify and load comparison or original final-evaluation models and scalers. |
+| [mapping.py](src/pm25_edl/mapping.py) | Tile monthly rasters, construct causal inputs and write physical-unit predictions and variances. |
+| [test_feature_comp.py](tests/test_feature_comp.py) · [test_mapping.py](tests/test_mapping.py) | Verify source integrity, training and evaluation contracts, and grid agreement with station predictions. |
+
 ## Deep ensembles
 
 | File | Purpose |
@@ -55,7 +67,7 @@ Start with the [installation and workflow](README.md). Use the shared ensemble n
 | [tests/test_control_exp.py](tests/test_control_exp.py) | Checks noise, sampling, holdout comparability and retained-station imputation. |
 | [tests/test_final_eval_plots.py](tests/test_final_eval_plots.py) | Checks time aggregation, uncertainty bands and the observed/predicted fit. |
 | [tests/schema_fixture.py](tests/schema_fixture.py) | Small explicit mock split files used only for tests. |
-| [tests/run_notebooks.py](tests/run_notebooks.py) | Run all 29 notebooks end-to-end in isolated QA data paths with bounded budgets. |
+| [tests/run_notebooks.py](tests/run_notebooks.py) | Run the 29 original notebooks end-to-end in isolated QA data paths with bounded budgets. |
 | [pyproject.toml](pyproject.toml) | Independent pm25-edl-edu installer; installs pm25_edl and pm25-split with optional optuna, notebooks and test extras. |
 | [MANIFEST.in](MANIFEST.in) | Includes educational source, notebooks, guides, tests and local CPU profiles in the source archive. |
 | [LICENSE](LICENSE) | Copy of the parent project's license included with the independent distribution. |

@@ -29,10 +29,17 @@ Native Windows/macOS execution has not been tested for this delivery.
 
 ### Educational PM2.5 models — included in this package
 
-Release `2025.1.0+py311.16` includes the full educational edition under
-[educational/](educational/README.md): six backbones with EDL or Gaussian ensemble heads, 29 notebooks,
+Release `2025.1.0+py311.17` includes [educational 0.5.0](educational/README.md):
+six backbones with EDL or Gaussian ensemble heads, 33 notebooks,
 the split → tuning → evaluation pipeline and tests. One main-package install
 provides both the existing `mlguess` API and the educational `pm25_edl` API.
+
+After tuning on baseline, compare baseline and at-bb under fixed settings for
+[EDL](educational/notebooks/edl/feature_comp/fixed_hyperparameters.ipynb) or
+[deep ensembles](educational/notebooks/ensemble/feature_comp/fixed_hyperparameters.ipynb).
+You can also [vary the EDL evidence penalty](educational/notebooks/edl/feature_comp/evidential_weight_sensitivity.ipynb)
+and [map daily predictions and uncertainties](educational/notebooks/mapping/predict_maps.ipynb)
+from frozen comparison or final-evaluation models.
 
 With compatible CPU PyTorch already installed, run this from **the main project
 root** (the folder containing this README and `pyproject.toml`):
@@ -78,13 +85,13 @@ Choose one distribution per environment: both provide `pm25_edl` and
 `pm25-split`. To switch from the main installation to educational-only,
 uninstall `miles-guess` before running the educational installer.
 Keep your previous data and run directories; the educational guide explains
-how to point the notebooks at them. Because training code fingerprints changed, start
-a new run directory for tuning with py311.16. Compatible studies created
-with this version resume when you increase `n_trials`.
+how to point the notebooks at them. Educational 0.5.0 preserves the training
+code fingerprints from 0.4.0. Existing studies can resume when the data,
+settings and environment match the saved study manifest.
 
 ### CPU notebooks with Optuna (optional)
 
-Install this local release (`2025.1.0+py311.16`) to use Optuna 5.0.0 for your own
+Install this local release (`2025.1.0+py311.17`) to use Optuna 5.0.0 for your own
 hyperparameter studies. The extra is named `optuna`; plain `pip install -e .`
 and `.[torch]` do not request it. The earlier `tuning` extra is still available
 for applications that use ECHO and Weights & Biases.

@@ -1,7 +1,13 @@
 # Scientific preservation and verified corrections
 
 Base: ai2es/miles-guess commit `69775bef5d65b50e53692d860092e0295b4e7d23`.
-Local revision: `2025.1.0+py311.15`; this is not an upstream release.
+Local revision: `2025.1.0+py311.17`; this is not an upstream release.
+
+The py311.17 update integrates educational 0.5.0. It adds paired baseline and
+at-bb comparisons, an EDL evidence-weight sensitivity analysis and daily grid
+inference. The main model code, educational training and tuning algorithms,
+and original datasets are unchanged from py311.16. See the
+[educational guide](educational/README.md) for units and study design.
 
 The py311.15 update changes only educational workflows and packaging. It adds configurable validation objectives and Pareto selection, station-day predictive mixtures across seeds, and separately runnable controls with per-seed tuned settings. See [the educational methods](educational/METHODS.md). The six model definitions, preprocessing, loss, original research data and main-package notebooks are unchanged from py311.14.
 

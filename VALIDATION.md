@@ -1,7 +1,22 @@
 # Validation report
 
-Date: **2026-12-13**. Local revision: **2025.1.0+py311.16**.
+Date: **2026-12-21**. Local revision: **2025.1.0+py311.17**.
 Upstream base: `69775bef5d65b50e53692d860092e0295b4e7d23`.
+
+## Integrated educational 0.5.0 (py311.17)
+
+The combined editable installation with the `educational` extra passed
+`pip check` on Linux x86-64 with Python 3.11.18, PyTorch 2.14.1+cpu and
+NumPy 2.4.6. Both `mlguess` and `pm25_edl` imported from this project
+without a standalone educational installation. The embedded educational
+directory matches all 87 files in the standalone 0.5.0 archive.
+
+The [educational validation report](educational/VALIDATION.md) covers the
+136 educational tests, the four new notebooks and the limits of the small
+grid fixtures. The full source ZIP also includes the integrated pytest
+results in `validation/py311.17-tests.log`. Earlier records below are
+historical. Native macOS, Windows, CUDA and full-size raster jobs were not
+run for this update.
 
 ## Educational Gaussian ensembles (py311.16)
 
