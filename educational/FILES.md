@@ -19,12 +19,17 @@ Start with the [installation and workflow](README.md). Use the shared ensemble n
 | File | Purpose |
 |---|---|
 | [hpt.ipynb](notebooks/ensemble/hpt.ipynb) | Select the backbone, member count, seeds and search budget. Rank by validation mixture NLL. |
+| [hpt_multi.ipynb](notebooks/ensemble/hpt_multi.ipynb) | Configure validation objectives, explore the Pareto front and save a choice per seed. |
+| [final_eval_multi.ipynb](notebooks/ensemble/final_eval_multi.ipynb) | Refit or reload each selected Pareto trial, report scores and plot pooled forecasts. |
 | [final_eval.ipynb](notebooks/ensemble/final_eval.ipynb) | Freeze and reload members, export scores and plot pooled predictions. |
 | [control_exp.ipynb](notebooks/ensemble/control_exp.ipynb) | Run A/B/C independently, including the coverage and width comparison in B. |
 | [nn_models.py](src/pm25_edl/nn_models.py) · [nn_training.py](src/pm25_edl/nn_training.py) | Shared backbones, Gaussian heads, independent fits, reproducible member seeds and physical-unit prediction. |
 | [ensemble.py](src/pm25_edl/ensemble.py) | Aggregate predictions and manage checked ensemble checkpoints and final evaluation. |
 | [ensemble_metrics.py](src/pm25_edl/ensemble_metrics.py) | Total variance, finite mixture density, PIT and prediction intervals. |
 | [ensemble_tuning.py](src/pm25_edl/ensemble_tuning.py) | Resumable ensemble trials, search space and exports. |
+| [ensemble_multi_obs_tuning.py](src/pm25_edl/ensemble_multi_obs_tuning.py) | Resumable ensemble Pareto search and verified validation selections. |
+| [ensemble_multi_eval.py](src/pm25_edl/ensemble_multi_eval.py) | Per-trial ensemble checkpoint loading and evaluation. |
+| [test_ensemble_multi_obs_tuning.py](tests/test_ensemble_multi_obs_tuning.py) | Check mixture scores, resumption, trial selection and study isolation. |
 | [control_exp.py](src/pm25_edl/control_exp.py) · [seed_predictions.py](src/pm25_edl/seed_predictions.py) | Reuse control designs and pooled plotting with mixture scores. |
 | [validation-ensemble.json](validation-ensemble.json) | Execution environment, budgets, tests, and notebook run record. |
 | [Ensemble tests](tests/) | `test_ensemble_*.py` checks Gaussian training, moments, mixture scores, HPT, reload and controls. |

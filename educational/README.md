@@ -77,7 +77,11 @@ Inputs used by a model must be finite; duplicate station-day keys are errors. Tr
 
 ## Stages 2 and 3 — deep ensembles
 
-All six backbones are available in the same three notebooks. Keep the model, feature option, splits, outer seeds and study root consistent throughout. Each two-stage model requires `at-bb` or `at-bb-aod`. No additional installation is needed.
+All six backbones support both tuning strategies. Keep the model, feature option, splits, outer seeds and study root consistent throughout. Each two-stage model requires `at-bb` or `at-bb-aod`. No additional installation is needed.
+
+**Multi-objective alternative:** start with [Pareto tuning](notebooks/ensemble/hpt_multi.ipynb), then [evaluate the saved choice](notebooks/ensemble/final_eval_multi.ipynb). By default each trial maximizes validation R² and minimizes Gaussian-mixture NLL and mean Winkler score. Toggle `OBJECTIVES` to disable metrics or include PITD. Choose TPE with `N_STARTUP_TRIALS` or the Random sampler. Each member still trains and stops independently on Gaussian NLL.
+
+Choose `PARETO_SELECTION` on validation data: `max_r2`, `min_nll`, `min_winkler`, `min_pitd` (enabled metrics only) or `balanced`. The default minimizes NLL when active, otherwise it uses `balanced`. The study writes the full front, trial table and validation choice under `runs_ensemble/multi_objective/` or `PM25_ENSEMBLE_MULTI_RUN_DIR`. Raise `N_TRIALS` to resume to a larger total. Each selected trial has its own fit and evaluation directory. Use the original notebooks below for NLL-only studies.
 
 1. [Hyperparameter tuning](notebooks/ensemble/hpt.ipynb): set `MODEL`, `SEEDS`, `N_MEMBERS` (default 5) and the search space. Each trial fits a **full ensemble** on the same training rows and minimizes validation mixture NLL. At 25 trials and 5 members, this means 125 member fits per outer seed. Raise `N_TRIALS` to resume. Save studies under `runs_ensemble/` or `PM25_ENSEMBLE_RUN_DIR`.
 2. [Final evaluation](notebooks/ensemble/final_eval.ipynb): restore the selected settings, fit and freeze the members for every requested seed, then load the test set. Use `REFIT=False` to reuse saved weights. Each evaluation CSV includes individual member means and variances, corrected sources when applicable, predictive intervals, and the aleatoric, epistemic and total variances and SDs. The notebook pools overlapping station-days for one set of plots.

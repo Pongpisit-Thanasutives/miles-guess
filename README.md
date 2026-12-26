@@ -30,7 +30,7 @@ Native Windows/macOS execution has not been tested for this delivery.
 ### Educational PM2.5 models — included in this package
 
 Release `2025.1.0+py311.17` includes [educational 0.5.0](educational/README.md):
-six backbones with EDL or Gaussian ensemble heads, 33 notebooks,
+six backbones with EDL or Gaussian ensemble heads, 35 notebooks,
 the split → tuning → evaluation pipeline and tests. One main-package install
 provides both the existing `mlguess` API and the educational `pm25_edl` API.
 
@@ -67,7 +67,11 @@ Then select one install command:
 | Linux x86-64, compatible glibc | `python -m pip install -r requirements/optuna-cpu/linux-py311.txt -e ".[educational]"` |
 
 The extra includes PyTorch, Optuna and the Jupyter plotting tools; ECHO and W&B
-are not requested. For [deep ensembles](educational/notebooks/ensemble/), start with [HPT](educational/notebooks/ensemble/hpt.ipynb) and then [final evaluation](educational/notebooks/ensemble/final_eval.ipynb). For EDL, open `educational/notebooks/edl/hpt/` and then its matching
+are not requested. For [deep ensembles](educational/notebooks/ensemble/), choose
+[NLL tuning](educational/notebooks/ensemble/hpt.ipynb) and [evaluation](educational/notebooks/ensemble/final_eval.ipynb),
+or [multi-objective tuning](educational/notebooks/ensemble/hpt_multi.ipynb) and
+[Pareto evaluation](educational/notebooks/ensemble/final_eval_multi.ipynb).
+For EDL, open `educational/notebooks/edl/hpt/` and then its matching
 `educational/notebooks/edl/final_eval/` notebook in Jupyter. Educational data/runs remain
 within `educational/` by default, or at your `PM25_DATA_DIR` / `PM25_RUN_DIR`.
 
